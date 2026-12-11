@@ -1,5 +1,26 @@
 export type ProjectStatus = 'briefing' | 'in_progress' | 'review' | 'completed' | 'paid';
 
+export interface OportunidadeFreela {
+  id: string;
+  titulo: string;
+  plataforma: string;
+  link: string;
+  valorSugerido: number;
+  prazo: string;
+  promptAiStudio: string;
+  propostaCliente: string;
+  criadoEm: unknown;
+}
+
+export interface RadarConfig {
+  ativo: boolean;
+  intervaloSegundos: number;
+  pararAoEncontrarUm: boolean;
+  palavrasChave: string[];
+  palavrasExcluidas: string[];
+  perfilBase: string;
+}
+
 export interface FreelancerProfile {
   name: string;
   email: string;

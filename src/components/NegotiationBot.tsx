@@ -12,9 +12,9 @@ export const NegotiationBot: React.FC<NegotiationBotProps> = ({ profile }) => {
   const [selectedTone, setSelectedTone] = useState<'diplomatic' | 'assertive' | 'friendly' | 'firm'>('diplomatic');
 
   const [clientName, setClientName] = useState('Roberto');
-  const [projectName, setProjectName] = useState('Landing Page Alpha');
-  const [amountValue, setAmountValue] = useState('2.800,00');
-  const [dueDate, setDueDate] = useState('10/12/2026');
+  const [projectName, setProjectName] = useState('Automação Python');
+  const [amountValue, setAmountValue] = useState('1.800,00');
+  const [dueDate, setDueDate] = useState('15/12/2026');
   const [adjustmentItem, setAdjustmentItem] = useState('integração com gateway de pagamento');
   const [extraAmount, setExtraAmount] = useState('650,00');
   const [extraDays, setExtraDays] = useState('4');
@@ -38,7 +38,7 @@ export const NegotiationBot: React.FC<NegotiationBotProps> = ({ profile }) => {
   const handleCopy = () => {
     navigator.clipboard.writeText(finalMessage);
     setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   const tonesList = [
@@ -51,15 +51,15 @@ export const NegotiationBot: React.FC<NegotiationBotProps> = ({ profile }) => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-white">Respostas de Negociação</h1>
+        <h1 className="text-2xl font-bold text-white">Mensagens</h1>
         <p className="text-xs text-slate-400 mt-1">
-          Modelos prontos para lidar com pedidos de desconto, faturas vencidas, escopo extra e aprovações pendentes.
+          Modelos de resposta rápida para negociação de valor, cobranças, escopo extra e aprovações.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-5 space-y-4">
-          <div className="bg-slate-900 rounded-xl border border-slate-800 p-5 space-y-3">
+          <div className="bg-[#131a29] rounded-xl border border-slate-800/90 p-5 space-y-3">
             <h2 className="text-xs font-semibold text-slate-300">01. Cenário</h2>
             <div className="space-y-2">
               {NEGOTIATION_TEMPLATES.map((tmpl) => (
@@ -69,8 +69,8 @@ export const NegotiationBot: React.FC<NegotiationBotProps> = ({ profile }) => {
                   onClick={() => setSelectedTemplateId(tmpl.id)}
                   className={`w-full text-left p-3 rounded-lg border text-xs transition-colors cursor-pointer ${
                     selectedTemplateId === tmpl.id
-                      ? 'bg-indigo-600/15 border-indigo-500 text-white font-semibold'
-                      : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                      ? 'bg-indigo-600/20 border-indigo-500 text-white font-semibold'
+                      : 'bg-[#0b101b] border-slate-800 text-slate-300 hover:border-slate-700'
                   }`}
                 >
                   {tmpl.title}
@@ -79,7 +79,7 @@ export const NegotiationBot: React.FC<NegotiationBotProps> = ({ profile }) => {
             </div>
           </div>
 
-          <div className="bg-slate-900 rounded-xl border border-slate-800 p-5 space-y-3">
+          <div className="bg-[#131a29] rounded-xl border border-slate-800/90 p-5 space-y-3">
             <h2 className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
               <Sliders className="w-3.5 h-3.5 text-indigo-400" />
               <span>02. Dados da Mensagem</span>
@@ -92,7 +92,7 @@ export const NegotiationBot: React.FC<NegotiationBotProps> = ({ profile }) => {
                   type="text"
                   value={clientName}
                   onChange={(e) => setClientName(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-white"
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#0b101b] border border-slate-800 text-white"
                 />
               </div>
               <div>
@@ -101,7 +101,7 @@ export const NegotiationBot: React.FC<NegotiationBotProps> = ({ profile }) => {
                   type="text"
                   value={projectName}
                   onChange={(e) => setProjectName(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-white"
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#0b101b] border border-slate-800 text-white"
                 />
               </div>
               <div>
@@ -110,7 +110,7 @@ export const NegotiationBot: React.FC<NegotiationBotProps> = ({ profile }) => {
                   type="text"
                   value={amountValue}
                   onChange={(e) => setAmountValue(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-emerald-400 font-semibold tabular-nums"
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#0b101b] border border-slate-800 text-emerald-400 font-semibold tabular-nums"
                 />
               </div>
               <div>
@@ -119,7 +119,7 @@ export const NegotiationBot: React.FC<NegotiationBotProps> = ({ profile }) => {
                   type="text"
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-white tabular-nums"
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#0b101b] border border-slate-800 text-white tabular-nums"
                 />
               </div>
               <div>
@@ -128,17 +128,17 @@ export const NegotiationBot: React.FC<NegotiationBotProps> = ({ profile }) => {
                   type="text"
                   value={adjustmentItem}
                   onChange={(e) => setAdjustmentItem(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-white"
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#0b101b] border border-slate-800 text-white"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="text-slate-400 block mb-1">Aditivo (R$)</label>
+                  <label className="text-slate-400 block mb-1">Aditivo</label>
                   <input
                     type="text"
                     value={extraAmount}
                     onChange={(e) => setExtraAmount(e.target.value)}
-                    className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-white tabular-nums"
+                    className="w-full px-2 py-1.5 rounded-lg bg-[#0b101b] border border-slate-800 text-white tabular-nums"
                   />
                 </div>
                 <div>
@@ -147,7 +147,7 @@ export const NegotiationBot: React.FC<NegotiationBotProps> = ({ profile }) => {
                     type="text"
                     value={extraDays}
                     onChange={(e) => setExtraDays(e.target.value)}
-                    className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-white tabular-nums"
+                    className="w-full px-2 py-1.5 rounded-lg bg-[#0b101b] border border-slate-800 text-white tabular-nums"
                   />
                 </div>
               </div>
@@ -156,7 +156,7 @@ export const NegotiationBot: React.FC<NegotiationBotProps> = ({ profile }) => {
         </div>
 
         <div className="lg:col-span-7 space-y-4">
-          <div className="bg-slate-900 rounded-xl border border-slate-800 p-5 space-y-4">
+          <div className="bg-[#131a29] rounded-xl border border-slate-800/90 p-5 space-y-4">
             <h2 className="text-xs font-semibold text-slate-300">03. Tom da Resposta</h2>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -168,7 +168,7 @@ export const NegotiationBot: React.FC<NegotiationBotProps> = ({ profile }) => {
                   className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
                     selectedTone === t.id
                       ? 'bg-indigo-600 border-indigo-500 text-white'
-                      : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                      : 'bg-[#0b101b] border-slate-800 text-slate-300 hover:border-slate-700'
                   }`}
                 >
                   <div className="font-semibold text-xs">{t.label}</div>
@@ -177,32 +177,32 @@ export const NegotiationBot: React.FC<NegotiationBotProps> = ({ profile }) => {
               ))}
             </div>
 
-            <div className="pt-3 border-t border-slate-800 text-xs text-slate-300 leading-relaxed">
-              <strong className="text-white">Orientação:</strong> {activeTemplate.tip}
+            <div className="pt-3 border-t border-slate-800/80 text-xs text-slate-300 leading-relaxed">
+              <strong className="text-white">Dica:</strong> {activeTemplate.tip}
             </div>
           </div>
 
-          <div className="bg-slate-900 rounded-xl border border-slate-800 p-6 space-y-4">
+          <div className="bg-[#131a29] rounded-xl border border-slate-800/90 p-6 space-y-4">
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span className="font-semibold text-slate-200">Texto pronto para envio</span>
-              <span>Chave PIX: <span className="font-mono text-emerald-400">{profile.pixKey}</span></span>
+              <span>PIX: <span className="font-mono text-emerald-400">{profile.pixKey}</span></span>
             </div>
 
             <textarea
               readOnly
               rows={8}
               value={finalMessage}
-              className="w-full p-4 rounded-lg bg-slate-950 border border-slate-800 text-sm text-slate-100 leading-relaxed focus:outline-none resize-none"
+              className="w-full p-4 rounded-lg bg-[#0b101b] border border-slate-800 text-sm text-slate-100 leading-relaxed focus:outline-none resize-none"
             />
 
             <div className="flex justify-end">
               <button
                 type="button"
                 onClick={handleCopy}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition-colors cursor-pointer"
               >
-                {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                <span>{copied ? 'Mensagem Copiada' : 'Copiar Mensagem'}</span>
+                {copied ? <Check className="w-4 h-4 text-emerald-300" /> : <Copy className="w-4 h-4" />}
+                <span>{copied ? 'Copiado!' : 'Copiar Mensagem'}</span>
               </button>
             </div>
           </div>

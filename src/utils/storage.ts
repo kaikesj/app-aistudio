@@ -1,23 +1,34 @@
-import { FreelancerProfile, PricingFactors, ProjectTask, Proposal } from '../types';
-import { INITIAL_PROJECTS, PROPOSAL_PRESETS } from '../data/presets';
+import { FreelancerProfile, PricingFactors, ProjectTask, RadarConfig } from '../types';
+import { INITIAL_PROJECTS } from '../data/presets';
 
 const STORAGE_KEYS = {
   PROFILE: 'freelancebot_profile',
   PROJECTS: 'freelancebot_projects',
-  PROPOSALS: 'freelancebot_proposals',
   PRICING: 'freelancebot_pricing',
+  RADAR_CONFIG: 'freelancebot_radar_config',
+  SOUND_ENABLED: 'freelancebot_sound_enabled',
 };
 
 export const DEFAULT_PROFILE: FreelancerProfile = {
   name: 'Carlos Henrique',
   email: 'carlos.hdejesus@gmail.com',
   phone: '(11) 98765-4321',
-  role: 'Desenvolvedor Full Stack & Especialista em Automação',
+  role: 'Dev Full Stack',
   cnpjCpf: '12.345.678/0001-90',
   pixKey: 'carlos.hdejesus@gmail.com',
   pixType: 'email',
   bankName: 'Nubank (260)',
-  baseHourlyRate: 95,
+  baseHourlyRate: 120,
+};
+
+export const DEFAULT_RADAR_CONFIG: RadarConfig = {
+  ativo: false,
+  intervaloSegundos: 30,
+  pararAoEncontrarUm: true,
+  palavrasChave: ['React', 'Python', 'Automação'],
+  palavrasExcluidas: ['WordPress', 'Estágio', 'Presencial'],
+  perfilBase:
+    'Desenvolvedor Full Stack especializado em React, TypeScript, Python, integrações de API, bots de WhatsApp e automações com IA.',
 };
 
 export const DEFAULT_PRICING: PricingFactors = {
@@ -30,43 +41,6 @@ export const DEFAULT_PRICING: PricingFactors = {
   vacationReservePercent: 8.33,
   emergencyReservePercent: 10,
 };
-
-export const DEFAULT_INITIAL_PROPOSALS: Proposal[] = [
-  {
-    id: 'prop-1',
-    clientName: 'Roberto Almeida',
-    clientCompany: 'Studio Fitness Alpha',
-    clientEmail: 'roberto@fitnessalpha.com.br',
-    projectTitle: 'Desenvolvimento de Landing Page de Alta Conversão',
-    category: 'Desenvolvimento Web',
-    description: PROPOSAL_PRESETS[0].description || '',
-    deliverables: PROPOSAL_PRESETS[0].deliverables || [],
-    estimatedTimeline: '10 a 14 dias úteis',
-    investment: 2800,
-    paymentTerms: '50% de entrada no aceite e 50% na aprovação final',
-    validityDays: 15,
-    notes: 'Inclusa consultoria inicial de 45min para alinhamento de métricas.',
-    createdAt: '2026-12-05',
-    status: 'approved',
-  },
-  {
-    id: 'prop-2',
-    clientName: 'Dra. Mariana Costa',
-    clientCompany: 'Clínica Odonto Prime',
-    clientEmail: 'contato@odontoprime.med.br',
-    projectTitle: 'Atendimento Automatizado e Triagem de Leads',
-    category: 'Automação & IA',
-    description: PROPOSAL_PRESETS[1].description || '',
-    deliverables: PROPOSAL_PRESETS[1].deliverables || [],
-    estimatedTimeline: '15 a 20 dias úteis',
-    investment: 4200,
-    paymentTerms: '40% entrada, 30% homologação e 30% entrega',
-    validityDays: 10,
-    notes: 'Conexão via webhook pronta com agendador.',
-    createdAt: '2026-11-28',
-    status: 'approved',
-  },
-];
 
 export function getStoredProfile(): FreelancerProfile {
   try {
@@ -94,19 +68,6 @@ export function saveStoredProjects(projects: ProjectTask[]): void {
   localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(projects));
 }
 
-export function getStoredProposals(): Proposal[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.PROPOSALS);
-    return raw ? JSON.parse(raw) : DEFAULT_INITIAL_PROPOSALS;
-  } catch {
-    return DEFAULT_INITIAL_PROPOSALS;
-  }
-}
-
-export function saveStoredProposals(proposals: Proposal[]): void {
-  localStorage.setItem(STORAGE_KEYS.PROPOSALS, JSON.stringify(proposals));
-}
-
 export function getStoredPricing(): PricingFactors {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.PRICING);
@@ -118,6 +79,32 @@ export function getStoredPricing(): PricingFactors {
 
 export function saveStoredPricing(pricing: PricingFactors): void {
   localStorage.setItem(STORAGE_KEYS.PRICING, JSON.stringify(pricing));
+}
+
+export function getStoredRadarConfig(): RadarConfig {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.RADAR_CONFIG);
+    return raw ? { ...DEFAULT_RADAR_CONFIG, ...JSON.parse(raw) } : DEFAULT_RADAR_CONFIG;
+  } catch {
+    return DEFAULT_RADAR_CONFIG;
+  }
+}
+
+export function saveStoredRadarConfig(config: RadarConfig): void {
+  localStorage.setItem(STORAGE_KEYS.RADAR_CONFIG, JSON.stringify(config));
+}
+
+export function getStoredSoundEnabled(): boolean {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.SOUND_ENABLED);
+    return raw === null ? true : raw === 'true';
+  } catch {
+    return true;
+  }
+}
+
+export function saveStoredSoundEnabled(enabled: boolean): void {
+  localStorage.setItem(STORAGE_KEYS.SOUND_ENABLED, String(enabled));
 }
 
 export function formatBRL(value: number): string {
