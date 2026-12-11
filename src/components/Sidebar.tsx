@@ -1,9 +1,8 @@
 import React from 'react';
 import {
-  Bot,
-  Radar,
+  Compass,
   Briefcase,
-  Filter,
+  SlidersHorizontal,
   MessageSquare,
   Settings,
   User,
@@ -19,9 +18,9 @@ interface SidebarProps {
 }
 
 const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'radar', label: 'Radar de Oportunidades', icon: Radar },
-  { id: 'projetos', label: 'Projetos & Financeiro', icon: Briefcase },
-  { id: 'filtros', label: 'Filtros & Perfil', icon: Filter },
+  { id: 'radar', label: 'Novas Vagas', icon: Compass },
+  { id: 'projetos', label: 'Meus Projetos', icon: Briefcase },
+  { id: 'filtros', label: 'Preferências', icon: SlidersHorizontal },
   { id: 'mensagens', label: 'Mensagens', icon: MessageSquare },
   { id: 'configuracoes', label: 'Configurações', icon: Settings },
 ];
@@ -39,10 +38,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, profi
             className="flex items-center gap-3 text-left cursor-pointer group"
           >
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
-              <Bot className="w-5 h-5" />
+              <Compass className="w-5 h-5" />
             </div>
             <span className="text-lg font-bold tracking-tight text-white">
-              FreelanceBot
+              Central Freela
             </span>
           </button>
         </div>
@@ -81,8 +80,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, profi
               <User className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-semibold text-white truncate">{profile.name}</div>
-              <div className="text-xs text-slate-400 truncate">{profile.role}</div>
+              <div className="text-sm font-semibold text-white truncate">{profile.name || 'Carlos Henrique'}</div>
+              <div className="text-xs text-slate-400 truncate">{profile.role || 'Desenvolvedor Web'}</div>
             </div>
           </button>
         </div>
@@ -93,12 +92,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, profi
         <div className="px-4 h-14 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center text-white">
-              <Bot className="w-4 h-4" />
+              <Compass className="w-4 h-4" />
             </div>
-            <span className="font-bold text-base text-white">FreelanceBot</span>
+            <span className="font-bold text-base text-white">Central Freela</span>
           </div>
           <div className="text-xs text-slate-400 truncate max-w-[160px]">
-            {profile.name} · {profile.role}
+            {profile.name || 'Carlos Henrique'} · {profile.role || 'Desenvolvedor Web'}
           </div>
         </div>
 

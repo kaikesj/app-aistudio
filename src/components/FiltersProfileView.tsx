@@ -1,24 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import { Filter, Plus, X, Save, Check, Calculator, User } from 'lucide-react';
 import { PricingFactors, RadarConfig } from '../types';
-import { formatBRL } from '../utils/storage';
+import { formatBRL, DEFAULT_KEYWORDS } from '../utils/storage';
 
 interface FiltersProfileViewProps {
   radarConfig: RadarConfig;
   pricing: PricingFactors;
-  onSaveRadarFilters: (updates: Pick<RadarConfig, 'palavrasChave' | 'palavrasExcluidas' | 'perfilBase'>) => Promise<void>;
-  onSavePricing: (pricing: PricingFactors) => void;
+  onSaveRadarFilters: (updates: {
+    palavrasChave: string[];
+    palavrasExcluidas: string[];
+    perfilBase: string;
+    pricing: PricingFactors;
+  }) => Promise<void>;
 }
 
 export const FiltersProfileView: React.FC<FiltersProfileViewProps> = ({
   radarConfig,
   pricing,
   onSaveRadarFilters,
-  onSavePricing,
 }) => {
-  const [palavrasChave, setPalavrasChave] = useState<string[]>(radarConfig.palavrasChave);
-  const [palavrasExcluidas, setPalavrasExcluidas] = useState<string[]>(radarConfig.palavrasExcluidas);
-  const [perfilBase, setPerfilBase] = useState<string>(radarConfig.perfilBase);
+  const [palavrasChave, setPalavrasChave] = useState<string[]>(radarConfig.palavrasChave || []);
+  const [palavrasExcluidas, setPalavrasExcluidas] = useState<string[]>(radarConfig.palavrasExcluidas || []);
+  const [perfilBase, setPerfilBase] = useState<string>(radarConfig.perfilBase || '');
 
   const [newKeyword, setNewKeyword] = useState('');
   const [newExcluded, setNewExcluded] = useState('');
@@ -26,25 +29,35 @@ export const FiltersProfileView: React.FC<FiltersProfileViewProps> = ({
   const [savedOk, setSavedOk] = useState(false);
 
   // Portfolio / Hourly Rate Pricing Factors
-  const [monthlyFixedCosts, setMonthlyFixedCosts] = useState(pricing.monthlyFixedCosts);
-  const [desiredNetIncome, setDesiredNetIncome] = useState(pricing.desiredNetIncome);
-  const [workDaysPerMonth, setWorkDaysPerMonth] = useState(pricing.workDaysPerMonth);
-  const [productiveHoursPerDay, setProductiveHoursPerDay] = useState(pricing.productiveHoursPerDay);
-  const [taxRatePercent, setTaxRatePercent] = useState(pricing.taxRatePercent);
-  const [profitMarginPercent, setProfitMarginPercent] = useState(pricing.profitMarginPercent);
+  const [monthlyFixedCosts, setMonthlyFixedCosts] = useState(pricing.monthlyFixedCosts || 0);
+  const [desiredNetIncome, setDesiredNetIncome] = useState(pricing.desiredNetIncome || 0);
+  const [workDaysPerMonth, setWorkDaysPerMonth] = useState(pricing.workDaysPerMonth || 21);
+  const [productiveHoursPerDay, setProductiveHoursPerDay] = useState(pricing.productiveHoursPerDay || 6);
+  const [taxRatePercent, setTaxRatePercent] = useState(pricing.taxRatePercent || 6);
+  const [profitMarginPercent, setProfitMarginPercent] = useState(pricing.profitMarginPercent || 20);
 
   useEffect(() => {
-    setPalavrasChave(radarConfig.palavrasChave);
-    setPalavrasExcluidas(radarConfig.palavrasExcluidas);
-    setPerfilBase(radarConfig.perfilBase);
+    setPalavrasChave(radarConfig.palavrasChave || []);
+    setPalavrasExcluidas(radarConfig.palavrasExcluidas || []);
+    setPerfilBase(radarConfig.perfilBase || '');
   }, [radarConfig.palavrasChave, radarConfig.palavrasExcluidas, radarConfig.perfilBase]);
 
+  useEffect(() => {
+    setMonthlyFixedCosts(pricing.monthlyFixedCosts || 0);
+    setDesiredNetIncome(pricing.desiredNetIncome || 0);
+    setWorkDaysPerMonth(pricing.workDaysPerMonth || 21);
+    setProductiveHoursPerDay(pricing.productiveHoursPerDay || 6);
+    setTaxRatePercent(pricing.taxRatePercent || 6);
+    setProfitMarginPercent(pricing.profitMarginPercent || 20);
+  }, [pricing]);
+
   const totalHoursMonth = workDaysPerMonth * productiveHoursPerDay;
-  const loadMultiplier = 1 + (taxRatePercent + profitMarginPercent + pricing.vacationReservePercent + pricing.emergencyReservePercent) / 100;
+  const loadMultiplier =
+    1 + (taxRatePercent + profitMarginPercent + (pricing.vacationReservePercent || 8.33) + (pricing.emergencyReservePercent || 10)) / 100;
   const idealHourlyRate =
     totalHoursMonth > 0
       ? Math.round(((monthlyFixedCosts + desiredNetIncome) * loadMultiplier) / totalHoursMonth)
-      : 120;
+      : 0;
 
   const handleAddKeyword = () => {
     const trimmed = newKeyword.trim();
@@ -64,19 +77,22 @@ export const FiltersProfileView: React.FC<FiltersProfileViewProps> = ({
     e.preventDefault();
     setSaving(true);
     try {
+      const updatedPricing: PricingFactors = {
+        monthlyFixedCosts: Number(monthlyFixedCosts) || 0,
+        desiredNetIncome: Number(desiredNetIncome) || 0,
+        workDaysPerMonth: Number(workDaysPerMonth) || 21,
+        productiveHoursPerDay: Number(productiveHoursPerDay) || 6,
+        taxRatePercent: Number(taxRatePercent) || 0,
+        profitMarginPercent: Number(profitMarginPercent) || 0,
+        vacationReservePercent: pricing.vacationReservePercent || 8.33,
+        emergencyReservePercent: pricing.emergencyReservePercent || 10,
+      };
+
       await onSaveRadarFilters({
         palavrasChave,
         palavrasExcluidas,
         perfilBase,
-      });
-      onSavePricing({
-        ...pricing,
-        monthlyFixedCosts,
-        desiredNetIncome,
-        workDaysPerMonth,
-        productiveHoursPerDay,
-        taxRatePercent,
-        profitMarginPercent,
+        pricing: updatedPricing,
       });
       setSavedOk(true);
       setTimeout(() => setSavedOk(false), 2500);
@@ -89,9 +105,9 @@ export const FiltersProfileView: React.FC<FiltersProfileViewProps> = ({
     <form onSubmit={handleSaveAll} className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white">Filtros & Perfil</h1>
+          <h1 className="text-2xl font-bold text-white">Preferências</h1>
           <p className="text-xs text-slate-400 mt-1">
-            Configure palavras-chave monitoradas pelo script Python no documento <code className="text-indigo-300">config_bot/radar</code> e calibre seu valor/hora de portfólio.
+            Configure suas áreas de interesse, palavras-chave e cálculo de valor/hora.
           </p>
         </div>
 
@@ -101,7 +117,7 @@ export const FiltersProfileView: React.FC<FiltersProfileViewProps> = ({
           className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
         >
           {savedOk ? <Check className="w-4 h-4 text-emerald-300" /> : <Save className="w-4 h-4" />}
-          <span>{saving ? 'Salvando...' : savedOk ? 'Salvo no Firestore!' : 'Salvar Filtros e Perfil'}</span>
+          <span>{saving ? 'Salvando...' : savedOk ? 'Preferências Salvas!' : 'Salvar Preferências'}</span>
         </button>
       </div>
 
@@ -110,15 +126,26 @@ export const FiltersProfileView: React.FC<FiltersProfileViewProps> = ({
         <div className="bg-[#131a29] border border-slate-800/90 rounded-xl p-5 space-y-5">
           <h2 className="text-sm font-semibold text-white flex items-center gap-2 pb-2 border-b border-slate-800/80">
             <Filter className="w-4 h-4 text-indigo-400" />
-            <span>Palavras-Chave do Radar</span>
+            <span>Palavras de Interesse</span>
           </h2>
 
           {/* Included keywords */}
           <div className="space-y-2.5">
-            <label className="block text-xs font-medium text-slate-300">
-              Palavras-chave incluídas ({palavrasChave.length})
-            </label>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-medium text-slate-300">
+                Palavras-chave desejadas ({palavrasChave.length})
+              </label>
+              {palavrasChave.length === 0 && (
+                <button
+                  type="button"
+                  onClick={() => setPalavrasChave(DEFAULT_KEYWORDS)}
+                  className="text-xs text-indigo-400 hover:text-indigo-300 cursor-pointer"
+                >
+                  Restaurar sugeridas
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2 min-h-[32px] items-center">
               {palavrasChave.map((kw) => (
                 <span
                   key={kw}
@@ -136,7 +163,7 @@ export const FiltersProfileView: React.FC<FiltersProfileViewProps> = ({
                 </span>
               ))}
               {palavrasChave.length === 0 && (
-                <span className="text-xs text-slate-500">Nenhuma palavra-chave cadastrada.</span>
+                <span className="text-xs text-slate-500">Nenhuma palavra-chave configurada ainda.</span>
               )}
             </div>
 
@@ -151,7 +178,7 @@ export const FiltersProfileView: React.FC<FiltersProfileViewProps> = ({
                     handleAddKeyword();
                   }
                 }}
-                placeholder="Ex: React, Python, Automação"
+                placeholder="Ex: React, TypeScript, Landing Page"
                 className="flex-1 px-3 py-2 rounded-lg bg-[#0b101b] border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
               />
               <button
@@ -168,9 +195,9 @@ export const FiltersProfileView: React.FC<FiltersProfileViewProps> = ({
           {/* Excluded keywords */}
           <div className="space-y-2.5 pt-2 border-t border-slate-800/80">
             <label className="block text-xs font-medium text-slate-300">
-              Palavras excluídas / negativas ({palavrasExcluidas.length})
+              Palavras a evitar ({palavrasExcluidas.length})
             </label>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 min-h-[32px] items-center">
               {palavrasExcluidas.map((kw) => (
                 <span
                   key={kw}
@@ -187,6 +214,9 @@ export const FiltersProfileView: React.FC<FiltersProfileViewProps> = ({
                   </button>
                 </span>
               ))}
+              {palavrasExcluidas.length === 0 && (
+                <span className="text-xs text-slate-500">Nenhuma palavra a evitar configurada.</span>
+              )}
             </div>
 
             <div className="flex gap-2">
@@ -200,7 +230,7 @@ export const FiltersProfileView: React.FC<FiltersProfileViewProps> = ({
                     handleAddExcluded();
                   }
                 }}
-                placeholder="Ex: WordPress, Estágio, Presencial"
+                placeholder="Ex: Estágio, Presencial, Suporte"
                 className="flex-1 px-3 py-2 rounded-lg bg-[#0b101b] border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
               />
               <button
@@ -209,44 +239,44 @@ export const FiltersProfileView: React.FC<FiltersProfileViewProps> = ({
                 className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Excluir</span>
+                <span>Adicionar</span>
               </button>
             </div>
           </div>
 
-          {/* Perfil Base */}
+          {/* Perfil Base / Apresentação Profissional */}
           <div className="space-y-2 pt-2 border-t border-slate-800/80">
             <label className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
               <User className="w-3.5 h-3.5 text-indigo-400" />
-              <span>Perfil Base (usado para gerar propostas e prompts)</span>
+              <span>Apresentação Profissional (usada para propostas e contato)</span>
             </label>
             <textarea
               rows={4}
               value={perfilBase}
               onChange={(e) => setPerfilBase(e.target.value)}
               className="w-full px-3 py-2.5 rounded-lg bg-[#0b101b] border border-slate-800 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-indigo-500 resize-none"
-              placeholder="Descreva sua stack, diferenciais, prazo padrão e posicionamento..."
+              placeholder="Descreva suas principais tecnologias, áreas de experiência, diferenciais e serviços oferecidos..."
             />
           </div>
         </div>
 
-        {/* Portfolio Pricing Calibration */}
+        {/* Pricing Calibration */}
         <div className="bg-[#131a29] border border-slate-800/90 rounded-xl p-5 space-y-5">
           <h2 className="text-sm font-semibold text-white flex items-center gap-2 pb-2 border-b border-slate-800/80">
             <Calculator className="w-4 h-4 text-emerald-400" />
-            <span>Cálculo de Preço de Portfólio</span>
+            <span>Cálculo de Preço e Valor/Hora</span>
           </h2>
 
           <div className="bg-[#0b101b] border border-indigo-500/30 rounded-xl p-4 flex items-center justify-between gap-4">
             <div>
-              <div className="text-xs text-slate-400">Valor/Hora Recomendado</div>
+              <div className="text-xs text-slate-400">Valor/Hora Calculado</div>
               <div className="text-2xl font-bold text-white tabular-nums mt-0.5">
                 {formatBRL(idealHourlyRate)} <span className="text-xs font-normal text-slate-400">/h</span>
               </div>
             </div>
             <div className="text-right text-xs text-slate-400 tabular-nums">
-              <div>{totalHoursMonth.toFixed(0)}h úteis / mês</div>
-              <div>Sprint 15h: {formatBRL(idealHourlyRate * 15)}</div>
+              <div>{totalHoursMonth.toFixed(0)}h produtivas / mês</div>
+              <div>Projeto de 15h: {formatBRL(idealHourlyRate * 15)}</div>
             </div>
           </div>
 
@@ -282,7 +312,7 @@ export const FiltersProfileView: React.FC<FiltersProfileViewProps> = ({
             </div>
 
             <div>
-              <label className="text-slate-400 block mb-1">Horas Faturáveis / Dia</label>
+              <label className="text-slate-400 block mb-1">Horas Trabalhadas / Dia</label>
               <input
                 type="number"
                 step="0.5"
@@ -293,7 +323,7 @@ export const FiltersProfileView: React.FC<FiltersProfileViewProps> = ({
             </div>
 
             <div>
-              <label className="text-slate-400 block mb-1">Impostos (%)</label>
+              <label className="text-slate-400 block mb-1">Impostos Estimados (%)</label>
               <input
                 type="number"
                 value={taxRatePercent}

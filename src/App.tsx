@@ -1,12 +1,16 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
+  addDoc,
   collection,
+  deleteDoc,
   doc,
+  getDoc,
   limit,
   onSnapshot,
   orderBy,
   query,
   setDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   db,
@@ -25,21 +29,11 @@ import {
   RadarConfig,
 } from './types';
 import {
+  DEFAULT_KEYWORDS,
   DEFAULT_PRICING,
   DEFAULT_PROFILE,
   DEFAULT_RADAR_CONFIG,
-  getStoredPricing,
-  getStoredProfile,
-  getStoredProjects,
-  getStoredRadarConfig,
-  getStoredSoundEnabled,
-  saveStoredPricing,
-  saveStoredProfile,
-  saveStoredProjects,
-  saveStoredRadarConfig,
-  saveStoredSoundEnabled,
 } from './utils/storage';
-import { INITIAL_PROJECTS } from './data/presets';
 import { playSubtleNotificationChime } from './utils/sound';
 import { Sidebar, NavTab } from './components/Sidebar';
 import { RadarView } from './components/RadarView';
@@ -51,29 +45,29 @@ import { ProfileSettings } from './components/ProfileSettings';
 export function App() {
   const [currentTab, setCurrentTab] = useState<NavTab>('radar');
 
-  // Persisted local preferences & secondary tabs
-  const [profile, setProfile] = useState<FreelancerProfile>(getStoredProfile);
-  const [projects, setProjects] = useState<ProjectTask[]>(getStoredProjects);
-  const [pricing, setPricing] = useState<PricingFactors>(getStoredPricing);
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(getStoredSoundEnabled);
-  const [importMessage, setImportMessage] = useState<string | null>(null);
-
-  // Real-time Firestore state
-  const [radarConfig, setRadarConfig] = useState<RadarConfig>(getStoredRadarConfig);
+  // Firestore real-time state
+  const [profile, setProfile] = useState<FreelancerProfile>(DEFAULT_PROFILE);
+  const [projects, setProjects] = useState<ProjectTask[]>([]);
+  const [pricing, setPricing] = useState<PricingFactors>(DEFAULT_PRICING);
+  const [radarConfig, setRadarConfig] = useState<RadarConfig>(DEFAULT_RADAR_CONFIG);
   const [oportunidades, setOportunidades] = useState<OportunidadeFreela[]>([]);
+
+  // UI state
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [firestoreError, setFirestoreError] = useState<string | null>(null);
   const [isSavingConfig, setIsSavingConfig] = useState(false);
+  const [isClearingOpportunities, setIsClearingOpportunities] = useState(false);
 
   // Loop timers
   const [loopElapsedSeconds, setLoopElapsedSeconds] = useState(0);
-  const [countdownSeconds, setCountdownSeconds] = useState(radarConfig.intervaloSegundos || 30);
+  const [countdownSeconds, setCountdownSeconds] = useState(DEFAULT_RADAR_CONFIG.intervaloSegundos || 30);
 
   // Browser notification permission state
   const [notificationPermission, setNotificationPermission] = useState<
     NotificationPermission | 'unsupported'
   >(() => (typeof Notification === 'undefined' ? 'unsupported' : Notification.permission));
 
-  // Track seen opportunity IDs so initial load doesn't spam notifications
+  // Refs for tracking seen opportunities and closures
   const initialSnapshotDoneRef = useRef(false);
   const seenIdsRef = useRef<Set<string>>(new Set());
   const radarConfigRef = useRef(radarConfig);
@@ -81,31 +75,133 @@ export function App() {
 
   useEffect(() => {
     radarConfigRef.current = radarConfig;
-    saveStoredRadarConfig(radarConfig);
   }, [radarConfig]);
 
   useEffect(() => {
     soundEnabledRef.current = soundEnabled;
-    saveStoredSoundEnabled(soundEnabled);
   }, [soundEnabled]);
 
+  // Test Firestore connection on mount
   useEffect(() => {
-    saveStoredProfile(profile);
-  }, [profile]);
+    if (!isFirebaseConfigured) return;
+    testConnection().then((res) => {
+      if (!res.ok && res.error) {
+        setFirestoreError(res.error);
+      }
+    });
+  }, []);
 
+  // 1. Subscribe to config_bot/radar and auto-initialize if not existing
   useEffect(() => {
-    saveStoredProjects(projects);
-  }, [projects]);
-
-  useEffect(() => {
-    saveStoredPricing(pricing);
-  }, [pricing]);
-
-  // Write config_bot/radar helper
-  const persistRadarConfig = useCallback(async (nextConfig: RadarConfig) => {
-    setRadarConfig(nextConfig);
     if (!db) return;
+    const configDocRef = doc(db, 'config_bot', 'radar');
 
+    // Check if doc exists; if not, initialize with default empty values
+    getDoc(configDocRef)
+      .then((snap) => {
+        if (!snap.exists()) {
+          setDoc(configDocRef, DEFAULT_RADAR_CONFIG, { merge: true }).catch(() => {});
+        }
+      })
+      .catch((err) => {
+        handleFirestoreError(err, OperationType.GET, 'config_bot/radar');
+      });
+
+    const unsubscribe = onSnapshot(
+      configDocRef,
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          const hasKeywords = Array.isArray(data.palavrasChave) && data.palavrasChave.length > 0;
+          const resolvedKeywords = hasKeywords ? data.palavrasChave : DEFAULT_KEYWORDS;
+
+          // If palavrasChave was empty in Firestore, persist DEFAULT_KEYWORDS
+          if (!hasKeywords) {
+            setDoc(configDocRef, { palavrasChave: DEFAULT_KEYWORDS }, { merge: true }).catch(() => {});
+          }
+
+          // If maxPropostas was missing in Firestore, persist default 95
+          if (typeof data.maxPropostas !== 'number') {
+            setDoc(configDocRef, { maxPropostas: 95 }, { merge: true }).catch(() => {});
+          }
+
+          setRadarConfig({
+            ativo: typeof data.ativo === 'boolean' ? data.ativo : false,
+            intervaloSegundos:
+              typeof data.intervaloSegundos === 'number' && data.intervaloSegundos > 0
+                ? data.intervaloSegundos
+                : 30,
+            pararAoEncontrarUm:
+              typeof data.pararAoEncontrarUm === 'boolean' ? data.pararAoEncontrarUm : true,
+            maxPropostas:
+              typeof data.maxPropostas === 'number' && data.maxPropostas > 0
+                ? data.maxPropostas
+                : 95,
+            palavrasChave: resolvedKeywords,
+            palavrasExcluidas: Array.isArray(data.palavrasExcluidas) ? data.palavrasExcluidas : [],
+            perfilBase: typeof data.perfilBase === 'string' ? data.perfilBase : '',
+          });
+
+          if (data.pricing) {
+            setPricing((prev) => ({
+              ...prev,
+              ...data.pricing,
+            }));
+          }
+          setFirestoreError(null);
+        }
+      },
+      (error) => {
+        const info = handleFirestoreError(error, OperationType.GET, 'config_bot/radar');
+        setFirestoreError(info.error);
+      }
+    );
+
+    return unsubscribe;
+  }, []);
+
+  // 2. Subscribe to config_bot/perfil and auto-initialize if not existing
+  useEffect(() => {
+    if (!db) return;
+    const perfilDocRef = doc(db, 'config_bot', 'perfil');
+
+    getDoc(perfilDocRef)
+      .then((snap) => {
+        if (!snap.exists()) {
+          setDoc(perfilDocRef, DEFAULT_PROFILE, { merge: true }).catch(() => {});
+        }
+      })
+      .catch(() => {});
+
+    const unsubscribe = onSnapshot(
+      perfilDocRef,
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as FreelancerProfile;
+          setProfile({
+            name: data.name || DEFAULT_PROFILE.name,
+            role: data.role || DEFAULT_PROFILE.role,
+            email: data.email || DEFAULT_PROFILE.email,
+            phone: data.phone || '',
+            cnpjCpf: data.cnpjCpf || '',
+            pixKey: data.pixKey || '',
+            pixType: data.pixType || 'email',
+            bankName: data.bankName || '',
+            baseHourlyRate: Number(data.baseHourlyRate) || 0,
+          });
+        }
+      },
+      () => {
+        // Fallback silently to in-memory profile if permissions restricted
+      }
+    );
+
+    return unsubscribe;
+  }, []);
+
+  // 3. Helper to update config_bot/radar exclusively on Firestore
+  const persistRadarConfig = useCallback(async (nextConfig: Partial<RadarConfig>) => {
+    if (!db) return;
     setIsSavingConfig(true);
     try {
       await setDoc(doc(db, 'config_bot', 'radar'), nextConfig, { merge: true });
@@ -118,52 +214,7 @@ export function App() {
     }
   }, []);
 
-  // Test Firestore connection at boot
-  useEffect(() => {
-    if (!isFirebaseConfigured) return;
-    testConnection().then((res) => {
-      if (!res.ok && res.error) {
-        setFirestoreError(res.error);
-      }
-    });
-  }, []);
-
-  // Subscribe to config_bot/radar in real time
-  useEffect(() => {
-    if (!db) return;
-    const configRef = doc(db, 'config_bot', 'radar');
-    const unsubscribe = onSnapshot(
-      configRef,
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data() as Partial<RadarConfig>;
-          setRadarConfig((prev) => ({
-            ativo: typeof data.ativo === 'boolean' ? data.ativo : prev.ativo,
-            intervaloSegundos:
-              typeof data.intervaloSegundos === 'number' && data.intervaloSegundos > 0
-                ? data.intervaloSegundos
-                : prev.intervaloSegundos,
-            pararAoEncontrarUm:
-              typeof data.pararAoEncontrarUm === 'boolean'
-                ? data.pararAoEncontrarUm
-                : prev.pararAoEncontrarUm,
-            palavrasChave: Array.isArray(data.palavrasChave) ? data.palavrasChave : prev.palavrasChave,
-            palavrasExcluidas: Array.isArray(data.palavrasExcluidas)
-              ? data.palavrasExcluidas
-              : prev.palavrasExcluidas,
-            perfilBase: typeof data.perfilBase === 'string' ? data.perfilBase : prev.perfilBase,
-          }));
-        }
-      },
-      (error) => {
-        const info = handleFirestoreError(error, OperationType.GET, 'config_bot/radar');
-        setFirestoreError(info.error);
-      }
-    );
-    return unsubscribe;
-  }, []);
-
-  // Trigger browser notification + optional sound + auto-stop when new opportunity arrives
+  // 4. Trigger browser notification + sound + auto-stop when a new opportunity enters Firestore
   const handleNewOpportunitiesDetected = useCallback(
     (newItems: OportunidadeFreela[]) => {
       if (newItems.length === 0) return;
@@ -171,12 +222,12 @@ export function App() {
       const latest = newItems[0];
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         try {
-          new Notification('Nova oportunidade encontrada!', {
+          new Notification('Nova vaga encontrada!', {
             body: `${latest.titulo} (${latest.plataforma || '99Freelas'})`,
             tag: latest.id,
           });
         } catch {
-          // Ignore Notification constructor errors in restricted frames
+          // Ignore Notification constructor restrictions in some browsers/sandboxes
         }
       }
 
@@ -185,24 +236,28 @@ export function App() {
       }
 
       if (radarConfigRef.current.pararAoEncontrarUm && radarConfigRef.current.ativo) {
-        const stoppedConfig: RadarConfig = { ...radarConfigRef.current, ativo: false };
         setTimeout(() => {
-          persistRadarConfig(stoppedConfig);
+          persistRadarConfig({ ativo: false });
         }, 0);
       }
     },
     [persistRadarConfig]
   );
 
-  // Subscribe to oportunidades_freela collection in real time
+  // 5. Subscribe to oportunidades_freela collection in real time
   useEffect(() => {
     if (!db) return;
 
-    const oportunidadesQuery = query(
-      collection(db, 'oportunidades_freela'),
-      orderBy('criadoEm', 'desc'),
-      limit(100)
-    );
+    let oportunidadesQuery;
+    try {
+      oportunidadesQuery = query(
+        collection(db, 'oportunidades_freela'),
+        orderBy('criadoEm', 'desc'),
+        limit(100)
+      );
+    } catch {
+      oportunidadesQuery = collection(db, 'oportunidades_freela');
+    }
 
     const unsubscribe = onSnapshot(
       oportunidadesQuery,
@@ -220,6 +275,19 @@ export function App() {
             propostaCliente: String(d.propostaCliente || ''),
             criadoEm: d.criadoEm,
           };
+        });
+
+        // Ensure order descending by date even if index not created
+        list.sort((a, b) => {
+          const parseMs = (val: any) => {
+            if (!val) return 0;
+            if (typeof val === 'number') return val;
+            if (val && typeof val.toDate === 'function') return val.toDate().getTime();
+            if (val && typeof val.toMillis === 'function') return val.toMillis();
+            const d = new Date(val);
+            return Number.isNaN(d.getTime()) ? 0 : d.getTime();
+          };
+          return parseMs(b.criadoEm) - parseMs(a.criadoEm);
         });
 
         if (!initialSnapshotDoneRef.current) {
@@ -245,7 +313,45 @@ export function App() {
     return unsubscribe;
   }, [handleNewOpportunitiesDetected]);
 
-  // Loop stopwatch and countdown timer
+  // 6. Subscribe to projetos_financeiro collection in real time
+  useEffect(() => {
+    if (!db) return;
+
+    const projectsCollection = collection(db, 'projetos_financeiro');
+    const unsubscribe = onSnapshot(
+      projectsCollection,
+      (snapshot) => {
+        const list: ProjectTask[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          return {
+            id: docSnap.id,
+            title: String(d.title || ''),
+            client: String(d.client || ''),
+            value: Number(d.value) || 0,
+            status: (d.status as ProjectStatus) || 'in_progress',
+            deadline: String(d.deadline || ''),
+            category: String(d.category || 'Geral'),
+            notes: String(d.notes || ''),
+            createdAt: String(d.createdAt || ''),
+          };
+        });
+
+        // Sort by createdAt descending
+        list.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+
+        setProjects(list);
+        setFirestoreError(null);
+      },
+      (error) => {
+        const info = handleFirestoreError(error, OperationType.LIST, 'projetos_financeiro');
+        setFirestoreError(info.error);
+      }
+    );
+
+    return unsubscribe;
+  }, []);
+
+  // 7. Loop stopwatch and countdown timer
   useEffect(() => {
     if (!radarConfig.ativo) {
       setLoopElapsedSeconds(0);
@@ -268,7 +374,7 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [radarConfig.ativo, radarConfig.intervaloSegundos]);
 
-  // Stop loop automatically in Firestore if browser tab/window closes
+  // 8. Stop loop automatically in Firestore if browser tab/window closes
   useEffect(() => {
     const handleUnload = () => {
       if (!radarConfigRef.current.ativo) return;
@@ -294,26 +400,22 @@ export function App() {
         .then((perm) => setNotificationPermission(perm))
         .catch(() => {});
     }
-    await persistRadarConfig({
-      ...radarConfig,
-      ativo: nextActive,
-    });
+    await persistRadarConfig({ ativo: nextActive });
   };
 
-  const handleUpdateInterval = (intervaloSegundos: number) => {
+  const handleUpdateInterval = async (intervaloSegundos: number) => {
     const safeSeconds = Math.max(5, intervaloSegundos);
     setCountdownSeconds(safeSeconds);
-    persistRadarConfig({
-      ...radarConfig,
-      intervaloSegundos: safeSeconds,
-    });
+    await persistRadarConfig({ intervaloSegundos: safeSeconds });
   };
 
-  const handleToggleStopOnFirst = () => {
-    persistRadarConfig({
-      ...radarConfig,
-      pararAoEncontrarUm: !radarConfig.pararAoEncontrarUm,
-    });
+  const handleToggleStopOnFirst = async () => {
+    await persistRadarConfig({ pararAoEncontrarUm: !radarConfig.pararAoEncontrarUm });
+  };
+
+  const handleUpdateMaxPropostas = async (maxPropostas: number) => {
+    const safeMax = Math.max(1, maxPropostas || 10);
+    await persistRadarConfig({ maxPropostas: safeMax });
   };
 
   const handleRequestNotifications = () => {
@@ -325,82 +427,107 @@ export function App() {
       .then((perm) => {
         setNotificationPermission(perm);
         if (perm === 'granted') {
-          new Notification('FreelanceBot', {
-            body: 'Notificações do Radar de Oportunidades ativadas!',
+          new Notification('Central Freela', {
+            body: 'Alertas de novas vagas ativados com sucesso!',
           });
         }
       })
       .catch(() => {});
   };
 
-  const handleSaveRadarFilters = async (
-    updates: Pick<RadarConfig, 'palavrasChave' | 'palavrasExcluidas' | 'perfilBase'>
-  ) => {
+  const handleSaveRadarFilters = async (updates: {
+    palavrasChave: string[];
+    palavrasExcluidas: string[];
+    perfilBase: string;
+    pricing: PricingFactors;
+  }) => {
+    setPricing(updates.pricing);
     await persistRadarConfig({
-      ...radarConfig,
-      ...updates,
+      palavrasChave: updates.palavrasChave,
+      palavrasExcluidas: updates.palavrasExcluidas,
+      perfilBase: updates.perfilBase,
+      pricing: updates.pricing,
     });
   };
 
-  // Secondary tabs handlers
-  const handleAddProject = (newProject: ProjectTask) => {
-    setProjects([newProject, ...projects]);
+  const handleSaveProfile = async (updatedProfile: FreelancerProfile) => {
+    setProfile(updatedProfile);
+    const firestore = db;
+    if (!firestore) return;
+    try {
+      await setDoc(doc(firestore, 'config_bot', 'perfil'), updatedProfile, { merge: true });
+    } catch (error) {
+      const info = handleFirestoreError(error, OperationType.WRITE, 'config_bot/perfil');
+      setFirestoreError(info.error);
+    }
   };
 
-  const handleUpdateProjectStatus = (id: string, newStatus: ProjectStatus) => {
-    setProjects(projects.map((p) => (p.id === id ? { ...p, status: newStatus } : p)));
+  // Delete single opportunity directly from Firestore
+  const handleDeleteOpportunity = async (id: string) => {
+    const firestore = db;
+    if (!firestore) return;
+    try {
+      await deleteDoc(doc(firestore, 'oportunidades_freela', id));
+    } catch (error) {
+      const info = handleFirestoreError(error, OperationType.DELETE, `oportunidades_freela/${id}`);
+      setFirestoreError(info.error);
+    }
   };
 
-  const handleDeleteProject = (id: string) => {
-    setProjects(projects.filter((p) => p.id !== id));
+  // Clear all opportunities directly from Firestore
+  const handleClearAllOpportunities = async () => {
+    const firestore = db;
+    if (!firestore || oportunidades.length === 0) return;
+    setIsClearingOpportunities(true);
+    try {
+      const batch = writeBatch(firestore);
+      oportunidades.forEach((op) => {
+        batch.delete(doc(firestore, 'oportunidades_freela', op.id));
+      });
+      await batch.commit();
+    } catch (error) {
+      const info = handleFirestoreError(error, OperationType.DELETE, 'oportunidades_freela');
+      setFirestoreError(info.error);
+    } finally {
+      setIsClearingOpportunities(false);
+    }
   };
 
-  const handleExportData = () => {
-    const backupData = {
-      profile,
-      projects,
-      pricing,
-      radarConfig,
-      exportedAt: new Date().toISOString(),
-    };
-    const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `freelancebot-backup-${new Date().toISOString().split('T')[0]}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+  // Projects & Finance handlers directly with Firestore
+  const handleAddProject = async (projectData: Omit<ProjectTask, 'id' | 'createdAt'>) => {
+    const firestore = db;
+    if (!firestore) return;
+    try {
+      await addDoc(collection(firestore, 'projetos_financeiro'), {
+        ...projectData,
+        createdAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      const info = handleFirestoreError(error, OperationType.CREATE, 'projetos_financeiro');
+      setFirestoreError(info.error);
+    }
   };
 
-  const handleImportData = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const parsed = JSON.parse(event.target?.result as string);
-        if (parsed.profile) setProfile(parsed.profile);
-        if (parsed.projects) setProjects(parsed.projects);
-        if (parsed.pricing) setPricing(parsed.pricing);
-        if (parsed.radarConfig) persistRadarConfig(parsed.radarConfig);
-        setImportMessage('Backup restaurado com sucesso.');
-      } catch {
-        setImportMessage('Arquivo inválido. Selecione um JSON válido.');
-      }
-      setTimeout(() => setImportMessage(null), 4000);
-    };
-    reader.readAsText(file);
+  const handleUpdateProjectStatus = async (id: string, newStatus: ProjectStatus) => {
+    const firestore = db;
+    if (!firestore) return;
+    try {
+      await setDoc(doc(firestore, 'projetos_financeiro', id), { status: newStatus }, { merge: true });
+    } catch (error) {
+      const info = handleFirestoreError(error, OperationType.UPDATE, `projetos_financeiro/${id}`);
+      setFirestoreError(info.error);
+    }
   };
 
-  const handleResetData = () => {
-    localStorage.clear();
-    setProfile(DEFAULT_PROFILE);
-    setProjects(INITIAL_PROJECTS);
-    setPricing(DEFAULT_PRICING);
-    persistRadarConfig(DEFAULT_RADAR_CONFIG);
-    setImportMessage('Dados padrão restaurados.');
-    setTimeout(() => setImportMessage(null), 3000);
+  const handleDeleteProject = async (id: string) => {
+    const firestore = db;
+    if (!firestore) return;
+    try {
+      await deleteDoc(doc(firestore, 'projetos_financeiro', id));
+    } catch (error) {
+      const info = handleFirestoreError(error, OperationType.DELETE, `projetos_financeiro/${id}`);
+      setFirestoreError(info.error);
+    }
   };
 
   return (
@@ -416,15 +543,19 @@ export function App() {
               isFirebaseConfigured={isFirebaseConfigured}
               firestoreError={firestoreError}
               isSavingConfig={isSavingConfig}
+              isClearingOpportunities={isClearingOpportunities}
               loopElapsedSeconds={loopElapsedSeconds}
               countdownSeconds={countdownSeconds}
               notificationPermission={notificationPermission}
               soundEnabled={soundEnabled}
               onToggleLoop={handleToggleLoop}
               onUpdateInterval={handleUpdateInterval}
+              onUpdateMaxPropostas={handleUpdateMaxPropostas}
               onToggleStopOnFirst={handleToggleStopOnFirst}
               onRequestNotifications={handleRequestNotifications}
               onToggleSound={() => setSoundEnabled((prev) => !prev)}
+              onClearAllOpportunities={handleClearAllOpportunities}
+              onDeleteOpportunity={handleDeleteOpportunity}
             />
           )}
 
@@ -442,7 +573,6 @@ export function App() {
               radarConfig={radarConfig}
               pricing={pricing}
               onSaveRadarFilters={handleSaveRadarFilters}
-              onSavePricing={setPricing}
             />
           )}
 
@@ -454,13 +584,9 @@ export function App() {
               isFirebaseConfigured={isFirebaseConfigured}
               soundEnabled={soundEnabled}
               notificationPermission={notificationPermission}
-              onSaveProfile={setProfile}
+              onSaveProfile={handleSaveProfile}
               onToggleSound={() => setSoundEnabled((prev) => !prev)}
               onRequestNotifications={handleRequestNotifications}
-              onExportData={handleExportData}
-              onImportData={handleImportData}
-              onResetData={handleResetData}
-              importMessage={importMessage}
             />
           )}
         </div>

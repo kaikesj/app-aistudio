@@ -1,6 +1,6 @@
 {
-  "name": "FreelanceBot",
-  "description": "Painel de operações, propostas comerciais, calculadora de precificação, contratos e gestão de projetos para freelancers.",
+  "name": "Central Freela",
+  "description": "Painel de novas vagas em tempo real, propostas profissionais, cálculo de valor/hora e gestão de projetos para freelancers.",
   "permissions": [],
   "capabilities": []
 }

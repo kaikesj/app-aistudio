@@ -9,16 +9,18 @@ export interface OportunidadeFreela {
   prazo: string;
   promptAiStudio: string;
   propostaCliente: string;
-  criadoEm: unknown;
+  criadoEm: any;
 }
 
 export interface RadarConfig {
   ativo: boolean;
   intervaloSegundos: number;
   pararAoEncontrarUm: boolean;
+  maxPropostas?: number;
   palavrasChave: string[];
   palavrasExcluidas: string[];
   perfilBase: string;
+  pricing?: PricingFactors;
 }
 
 export interface FreelancerProfile {

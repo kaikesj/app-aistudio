@@ -11,7 +11,8 @@ import {
   Check,
   Volume2,
   VolumeX,
-  Radar,
+  Compass,
+  Trash2,
 } from 'lucide-react';
 import { OportunidadeFreela, RadarConfig } from '../types';
 import { formatBRL } from '../utils/storage';
@@ -23,15 +24,19 @@ interface RadarViewProps {
   isFirebaseConfigured: boolean;
   firestoreError: string | null;
   isSavingConfig: boolean;
+  isClearingOpportunities: boolean;
   loopElapsedSeconds: number;
   countdownSeconds: number;
   notificationPermission: NotificationPermission | 'unsupported';
   soundEnabled: boolean;
   onToggleLoop: () => void;
   onUpdateInterval: (intervaloSegundos: number) => void;
+  onUpdateMaxPropostas: (maxPropostas: number) => void;
   onToggleStopOnFirst: () => void;
   onRequestNotifications: () => void;
   onToggleSound: () => void;
+  onClearAllOpportunities: () => void;
+  onDeleteOpportunity: (id: string) => void;
 }
 
 export const RadarView: React.FC<RadarViewProps> = ({
@@ -40,18 +45,23 @@ export const RadarView: React.FC<RadarViewProps> = ({
   isFirebaseConfigured,
   firestoreError,
   isSavingConfig,
+  isClearingOpportunities,
   loopElapsedSeconds,
   countdownSeconds,
   notificationPermission,
   soundEnabled,
   onToggleLoop,
   onUpdateInterval,
+  onUpdateMaxPropostas,
   onToggleStopOnFirst,
   onRequestNotifications,
   onToggleSound,
+  onClearAllOpportunities,
+  onDeleteOpportunity,
 }) => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   // Interval local input + unit ("seg" / "min") synced with radarConfig.intervaloSegundos
   const initialUseMinutes =
@@ -74,6 +84,14 @@ export const RadarView: React.FC<RadarViewProps> = ({
     );
   }, [radarConfig.intervaloSegundos]);
 
+  const [maxPropostasInput, setMaxPropostasInput] = useState<number>(
+    radarConfig.maxPropostas ?? 95
+  );
+
+  useEffect(() => {
+    setMaxPropostasInput(radarConfig.maxPropostas ?? 95);
+  }, [radarConfig.maxPropostas]);
+
   const handleIntervalValueChange = (rawValue: number) => {
     const safeVal = Math.max(1, Number.isFinite(rawValue) ? rawValue : 1);
     setIntervalInput(safeVal);
@@ -87,14 +105,20 @@ export const RadarView: React.FC<RadarViewProps> = ({
     onUpdateInterval(totalSeconds);
   };
 
+  const handleMaxPropostasChange = (rawValue: number) => {
+    const safeVal = Math.max(1, Number.isFinite(rawValue) && rawValue > 0 ? rawValue : 10);
+    setMaxPropostasInput(safeVal);
+    onUpdateMaxPropostas(safeVal);
+  };
+
   const handleCopy = (key: string, text: string) => {
     navigator.clipboard.writeText(text || '');
     setCopiedKey(key);
     setTimeout(() => setCopiedKey(null), 2000);
   };
 
-  // Metrics calculated strictly from real Firestore state
-  const oportunidadesHojeCount = oportunidades.filter((op) => isToday(op.criadoEm)).length;
+  // Metrics calculated strictly from real state
+  const vagasHojeCount = oportunidades.filter((op) => isToday(op.criadoEm)).length;
   const mediaValor =
     oportunidades.length > 0
       ? oportunidades.reduce((acc, item) => acc + (Number(item.valorSugerido) || 0), 0) /
@@ -122,47 +146,47 @@ export const RadarView: React.FC<RadarViewProps> = ({
       : notificationPermission === 'denied'
         ? 'Notificações Bloqueadas'
         : notificationPermission === 'unsupported'
-          ? 'Sem Suporte a Alertas'
+          ? 'Alertas Indisponíveis'
           : 'Ativar Notificações';
 
   return (
     <div className="space-y-6">
-      {/* 1. Top Title + Live Loop Status Badge */}
+      {/* 1. Top Title + Live Status Badge */}
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-bold tracking-tight text-white">
-          Radar de Oportunidades
+          Novas Vagas
         </h1>
 
         {radarConfig.ativo ? (
           <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-emerald-950/70 border border-emerald-500/30 text-emerald-400">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>Buscando em loop - Ativo (Intervalo: {formattedIntervalBadge})</span>
+            <span>Buscando vagas... (Intervalo: {formattedIntervalBadge})</span>
           </span>
         ) : (
           <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-slate-800/80 border border-slate-700 text-slate-400">
             <span className="w-2 h-2 rounded-full bg-slate-500" />
-            <span>Parado</span>
+            <span>Pausado</span>
           </span>
         )}
       </div>
 
-      {/* Firebase Env Notice (only shown if API key missing or Firestore error occurs) */}
+      {/* Env Notice (only shown if connection issues occur) */}
       {(!isFirebaseConfigured || firestoreError) && (
         <div className="bg-amber-950/30 border border-amber-500/30 rounded-xl px-4 py-3 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
           <span>
             {!isFirebaseConfigured
-              ? 'Variável VITE_FIREBASE_API_KEY não detectada no ambiente. Configure-a para sincronizar em tempo real com o Firestore (app-aistudio-2026).'
-              : `Aviso Firestore: ${firestoreError}`}
+              ? 'Conexão com o banco de dados pendente de configuração da chave de acesso.'
+              : `Aviso do banco de dados: ${firestoreError}`}
           </span>
         </div>
       )}
 
-      {/* 2. Loop Control Bar */}
+      {/* 2. Control Bar */}
       <section className="bg-[#131a29] border border-slate-800/90 rounded-xl p-4 sm:px-5 sm:py-4 flex flex-col xl:flex-row xl:items-end justify-between gap-4">
         <div className="flex flex-wrap items-end gap-4">
-          {/* Iniciar / Parar Busca */}
+          {/* Ativar / Pausar Busca */}
           <div>
-            <div className="text-xs text-slate-400 mb-1.5">Iniciar / Parar Busca</div>
+            <div className="text-xs text-slate-400 mb-1.5">Busca de Vagas</div>
             <button
               type="button"
               disabled={isSavingConfig}
@@ -176,12 +200,12 @@ export const RadarView: React.FC<RadarViewProps> = ({
               {radarConfig.ativo ? (
                 <>
                   <Pause className="w-4 h-4 fill-current" />
-                  <span>Parar Busca</span>
+                  <span>Pausar Busca</span>
                 </>
               ) : (
                 <>
                   <Play className="w-4 h-4 fill-current" />
-                  <span>Iniciar Busca</span>
+                  <span>Ativar Busca</span>
                 </>
               )}
             </button>
@@ -213,7 +237,33 @@ export const RadarView: React.FC<RadarViewProps> = ({
             </div>
           </div>
 
-          {/* Toggle Parar ao encontrar 1 oportunidade */}
+          {/* Máx. propostas na vaga */}
+          <div>
+            <label
+              htmlFor="radar-max-propostas-input"
+              className="block text-xs text-slate-400 mb-1.5 cursor-help"
+              title="Ignora vagas que já tenham mais propostas que este limite"
+            >
+              Máx. propostas na vaga
+            </label>
+            <div className="inline-flex items-center bg-[#0b101b] border border-slate-700/80 rounded-lg px-2.5 py-1.5 gap-2">
+              <select
+                id="radar-max-propostas-input"
+                aria-label="Máximo de propostas na vaga"
+                value={maxPropostasInput}
+                onChange={(e) => handleMaxPropostasChange(Number(e.target.value))}
+                className="bg-transparent text-sm font-medium text-white focus:outline-none cursor-pointer pr-1"
+              >
+                {Array.from({ length: 20 }, (_, i) => (i + 1) * 10).map((val) => (
+                  <option key={val} value={val} className="bg-[#131a29]">
+                    Até {val} propostas
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Toggle Pausar ao achar uma vaga */}
           <div className="flex items-center gap-2.5 pb-1.5">
             <button
               type="button"
@@ -234,7 +284,18 @@ export const RadarView: React.FC<RadarViewProps> = ({
               onClick={onToggleStopOnFirst}
               className="text-xs sm:text-sm text-slate-200 cursor-pointer select-none"
             >
-              Parar ao encontrar 1 oportunidade
+              Pausar ao achar uma vaga
+            </span>
+          </div>
+
+          {/* Indicador discreto da regra fixa de publicação */}
+          <div className="flex items-center pb-1.5">
+            <span
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-[#0b101b] border border-slate-700/70 text-slate-300 whitespace-nowrap"
+              title="Filtro de tempo de publicação pré-configurado"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" />
+              <span>Janela fixa: 24h a 3 dias</span>
             </span>
           </div>
         </div>
@@ -243,14 +304,14 @@ export const RadarView: React.FC<RadarViewProps> = ({
         <div className="flex flex-wrap items-center gap-3 xl:pb-0.5">
           <span className="text-xs sm:text-sm text-slate-400 tabular-nums mr-1">
             {radarConfig.ativo
-              ? `Próxima verificação em ${countdownSeconds}s`
-              : 'Verificação em espera'}
+              ? `Nova checagem em ${countdownSeconds}s`
+              : 'Checagem em espera'}
           </span>
 
           <button
             type="button"
             onClick={onToggleSound}
-            title={soundEnabled ? 'Som discreto ativado' : 'Som discreto desativado'}
+            title={soundEnabled ? 'Aviso sonoro ativado' : 'Aviso sonoro desativado'}
             className="inline-flex items-center justify-center p-2 rounded-lg bg-[#0b101b] border border-slate-700/80 text-slate-300 hover:text-white hover:border-slate-600 transition-colors cursor-pointer"
           >
             {soundEnabled ? <Volume2 className="w-4 h-4 text-indigo-400" /> : <VolumeX className="w-4 h-4 text-slate-500" />}
@@ -278,14 +339,14 @@ export const RadarView: React.FC<RadarViewProps> = ({
       {/* 3. Compact 4-Column Metric Cards */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-[#131a29] border border-slate-800/90 rounded-xl p-4 space-y-1.5">
-          <div className="text-xs text-slate-400">Oportunidades Hoje</div>
+          <div className="text-xs text-slate-400">Vagas hoje</div>
           <div className="text-2xl font-bold text-white tabular-nums">
-            {oportunidadesHojeCount}
+            {vagasHojeCount}
           </div>
         </div>
 
         <div className="bg-[#131a29] border border-slate-800/90 rounded-xl p-4 space-y-1.5">
-          <div className="text-xs text-slate-400">Loop Ativo</div>
+          <div className="text-xs text-slate-400">Tempo ativo</div>
           <div className="text-2xl font-bold text-white tabular-nums">
             {formatElapsedTimer(loopElapsedSeconds)}
           </div>
@@ -308,22 +369,62 @@ export const RadarView: React.FC<RadarViewProps> = ({
 
       {/* 4. Opportunities List */}
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-white tabular-nums">
-          Oportunidades Encontradas ({oportunidades.length})
-        </h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-white tabular-nums">
+            Vagas Encontradas ({oportunidades.length})
+          </h2>
+
+          {oportunidades.length > 0 && (
+            <div className="flex items-center gap-2">
+              {!confirmClear ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(true)}
+                  disabled={isClearingOpportunities}
+                  className="text-xs text-slate-400 hover:text-red-400 inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                  title="Excluir todas as vagas da lista"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{isClearingOpportunities ? 'Limpando...' : 'Limpar lista'}</span>
+                </button>
+              ) : (
+                <div className="flex items-center gap-2 bg-[#0b101b] border border-slate-800 px-2 py-1 rounded-lg">
+                  <span className="text-xs text-slate-300">Confirmar exclusão de todas?</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClearAllOpportunities();
+                      setConfirmClear(false);
+                    }}
+                    className="text-xs font-semibold text-red-400 hover:text-red-300 cursor-pointer"
+                  >
+                    Sim, limpar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClear(false)}
+                    className="text-xs text-slate-400 hover:text-slate-200 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
         {oportunidades.length === 0 ? (
           <div className="bg-[#131a29] border border-slate-800/90 rounded-xl p-10 text-center space-y-2.5">
             <div className="w-10 h-10 rounded-xl bg-slate-800/80 border border-slate-700/70 flex items-center justify-center mx-auto text-slate-400">
-              <Radar className="w-5 h-5" />
+              <Compass className="w-5 h-5" />
             </div>
             <div className="text-sm font-semibold text-slate-200">
-              Nenhuma oportunidade encontrada ainda
+              Nenhuma vaga encontrada por enquanto. Clique em Ativar Busca para começar.
             </div>
             <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
               {radarConfig.ativo
-                ? 'O radar está ativo e monitorando novas vagas na coleção oportunidades_freela em tempo real.'
-                : 'Clique em "Iniciar Busca" e execute seu script Python local para receber oportunidades automaticamente.'}
+                ? 'A busca está ativa e monitorando novas vagas em tempo real.'
+                : 'Clique no botão "Ativar Busca" para começar o monitoramento automático de novas oportunidades.'}
             </p>
           </div>
         ) : (
@@ -342,16 +443,18 @@ export const RadarView: React.FC<RadarViewProps> = ({
                       : 'bg-[#131a29] border-slate-800/90 hover:border-slate-700'
                   }`}
                 >
-                  {/* Collapsed / Header Row (ONLY Title on left; platform tag + elapsed time + chevron on right) */}
-                  <button
-                    type="button"
-                    onClick={() => setExpandedId(isExpanded ? null : op.id)}
-                    aria-expanded={isExpanded}
-                    className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left cursor-pointer"
-                  >
-                    <span className="text-sm font-semibold text-white truncate">
-                      {op.titulo || 'Oportunidade sem título'}
-                    </span>
+                  {/* Collapsed Header Row */}
+                  <div className="w-full px-5 py-4 flex items-center justify-between gap-4">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedId(isExpanded ? null : op.id)}
+                      aria-expanded={isExpanded}
+                      className="flex-1 text-left cursor-pointer truncate"
+                    >
+                      <span className="text-sm font-semibold text-white truncate block">
+                        {op.titulo || 'Vaga sem título'}
+                      </span>
+                    </button>
 
                     <div className="flex items-center gap-3 shrink-0">
                       <span className="px-2.5 py-0.5 rounded-md text-xs font-medium bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
@@ -360,18 +463,35 @@ export const RadarView: React.FC<RadarViewProps> = ({
                       <span className="text-xs text-slate-400 tabular-nums whitespace-nowrap">
                         {formatRelativeTime(op.criadoEm)}
                       </span>
-                      {isExpanded ? (
-                        <ChevronDown className="w-4 h-4 text-slate-400" />
-                      ) : (
-                        <ChevronRight className="w-4 h-4 text-slate-400" />
-                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteOpportunity(op.id);
+                        }}
+                        title="Remover vaga"
+                        className="text-slate-500 hover:text-red-400 p-1 cursor-pointer transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedId(isExpanded ? null : op.id)}
+                        className="text-slate-400 hover:text-white cursor-pointer p-0.5"
+                      >
+                        {isExpanded ? (
+                          <ChevronDown className="w-4 h-4 text-slate-400" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4 text-slate-400" />
+                        )}
+                      </button>
                     </div>
-                  </button>
+                  </div>
 
                   {/* Expanded Details Panel */}
                   {isExpanded && (
                     <div className="px-5 pb-5 pt-1 space-y-4">
-                      {/* Top Row: Valor Sugerido, Prazo, External Link */}
+                      {/* Top Row: Valor Sugerido, Prazo, Ver vaga original */}
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                         <div className="bg-[#0b101b] border border-slate-800/90 rounded-lg p-3.5 space-y-1">
                           <div className="text-xs text-slate-400">Valor Sugerido</div>
@@ -395,17 +515,17 @@ export const RadarView: React.FC<RadarViewProps> = ({
                             className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-[#161e2e] hover:bg-[#1e293b] border border-slate-700/80 text-xs font-medium text-slate-100 transition-colors whitespace-nowrap"
                           >
                             <ExternalLink className="w-3.5 h-3.5 text-slate-300" />
-                            <span>Abrir no {op.plataforma || '99Freelas'} (Link)</span>
+                            <span>Ver vaga original</span>
                           </a>
                         </div>
                       </div>
 
-                      {/* Bottom Row: 2 Columns (Prompt AI Studio + Proposta para o Cliente) */}
+                      {/* Bottom Row: 2 Columns (Roteiro do Projeto + Texto da Proposta) */}
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                        {/* Left Column: Prompt para AI Studio */}
+                        {/* Left Column: Roteiro do Projeto */}
                         <div className="bg-[#0b101b] border border-slate-800/90 rounded-xl p-4 space-y-3">
                           <div className="text-xs font-semibold text-slate-200">
-                            Prompt para AI Studio (HTML / Código)
+                            Roteiro do Projeto
                           </div>
                           <textarea
                             readOnly
@@ -426,16 +546,16 @@ export const RadarView: React.FC<RadarViewProps> = ({
                             ) : (
                               <>
                                 <Copy className="w-3.5 h-3.5 text-slate-400" />
-                                <span>Copiar Prompt AI Studio</span>
+                                <span>Copiar Roteiro</span>
                               </>
                             )}
                           </button>
                         </div>
 
-                        {/* Right Column: Proposta para o Cliente */}
+                        {/* Right Column: Texto da Proposta */}
                         <div className="bg-[#0b101b] border border-slate-800/90 rounded-xl p-4 space-y-3">
                           <div className="text-xs font-semibold text-slate-200">
-                            Proposta para o Cliente
+                            Texto da Proposta
                           </div>
                           <textarea
                             readOnly

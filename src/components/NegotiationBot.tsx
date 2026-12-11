@@ -12,12 +12,12 @@ export const NegotiationBot: React.FC<NegotiationBotProps> = ({ profile }) => {
   const [selectedTone, setSelectedTone] = useState<'diplomatic' | 'assertive' | 'friendly' | 'firm'>('diplomatic');
 
   const [clientName, setClientName] = useState('Roberto');
-  const [projectName, setProjectName] = useState('Automação Python');
+  const [projectName, setProjectName] = useState('Website Institucional');
   const [amountValue, setAmountValue] = useState('1.800,00');
   const [dueDate, setDueDate] = useState('15/12/2026');
-  const [adjustmentItem, setAdjustmentItem] = useState('integração com gateway de pagamento');
-  const [extraAmount, setExtraAmount] = useState('650,00');
-  const [extraDays, setExtraDays] = useState('4');
+  const [adjustmentItem, setAdjustmentItem] = useState('inclusão de formulário de contato');
+  const [extraAmount, setExtraAmount] = useState('450,00');
+  const [extraDays, setExtraDays] = useState('3');
   const [copied, setCopied] = useState(false);
 
   const activeTemplate =

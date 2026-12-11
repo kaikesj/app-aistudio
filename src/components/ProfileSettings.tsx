@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { User, QrCode, Database, Download, Upload, RefreshCw, Check, Bell, Server } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { User, QrCode, Check, Bell, Server } from 'lucide-react';
 import { FreelancerProfile } from '../types';
 
 interface ProfileSettingsProps {
@@ -7,13 +7,9 @@ interface ProfileSettingsProps {
   isFirebaseConfigured: boolean;
   soundEnabled: boolean;
   notificationPermission: NotificationPermission | 'unsupported';
-  onSaveProfile: (profile: FreelancerProfile) => void;
+  onSaveProfile: (profile: FreelancerProfile) => Promise<void>;
   onToggleSound: () => void;
   onRequestNotifications: () => void;
-  onExportData: () => void;
-  onImportData: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onResetData: () => void;
-  importMessage: string | null;
 }
 
 export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
@@ -24,38 +20,52 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
   onSaveProfile,
   onToggleSound,
   onRequestNotifications,
-  onExportData,
-  onImportData,
-  onResetData,
-  importMessage,
 }) => {
-  const [name, setName] = useState(profile.name);
-  const [role, setRole] = useState(profile.role);
-  const [email, setEmail] = useState(profile.email);
-  const [phone, setPhone] = useState(profile.phone);
-  const [cnpjCpf, setCnpjCpf] = useState(profile.cnpjCpf);
-  const [pixKey, setPixKey] = useState(profile.pixKey);
-  const [pixType, setPixType] = useState(profile.pixType);
-  const [bankName, setBankName] = useState(profile.bankName);
-  const [baseHourlyRate, setBaseHourlyRate] = useState(profile.baseHourlyRate);
-  const [savedSuccess, setSavedSuccess] = useState(false);
-  const [confirmingReset, setConfirmingReset] = useState(false);
+  const [name, setName] = useState(profile.name || '');
+  const [role, setRole] = useState(profile.role || '');
+  const [email, setEmail] = useState(profile.email || '');
+  const [phone, setPhone] = useState(profile.phone || '');
+  const [cnpjCpf, setCnpjCpf] = useState(profile.cnpjCpf || '');
+  const [pixKey, setPixKey] = useState(profile.pixKey || '');
+  const [pixType, setPixType] = useState(profile.pixType || 'email');
+  const [bankName, setBankName] = useState(profile.bankName || '');
+  const [baseHourlyRate, setBaseHourlyRate] = useState(profile.baseHourlyRate || 0);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [saving, setSaving] = useState(false);
+  const [savedSuccess, setSavedSuccess] = useState(false);
+
+  useEffect(() => {
+    setName(profile.name || '');
+    setRole(profile.role || '');
+    setEmail(profile.email || '');
+    setPhone(profile.phone || '');
+    setCnpjCpf(profile.cnpjCpf || '');
+    setPixKey(profile.pixKey || '');
+    setPixType(profile.pixType || 'email');
+    setBankName(profile.bankName || '');
+    setBaseHourlyRate(profile.baseHourlyRate || 0);
+  }, [profile]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSaveProfile({
-      name,
-      role,
-      email,
-      phone,
-      cnpjCpf,
-      pixKey,
-      pixType,
-      bankName,
-      baseHourlyRate: Number(baseHourlyRate),
-    });
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 2500);
+    setSaving(true);
+    try {
+      await onSaveProfile({
+        name,
+        role,
+        email,
+        phone,
+        cnpjCpf,
+        pixKey,
+        pixType,
+        bankName,
+        baseHourlyRate: Number(baseHourlyRate) || 0,
+      });
+      setSavedSuccess(true);
+      setTimeout(() => setSavedSuccess(false), 2500);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -63,30 +73,30 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
       <div>
         <h1 className="text-2xl font-bold text-white">Configurações</h1>
         <p className="text-xs text-slate-400 mt-1">
-          Dados do freelancer, alertas do radar e conexão com o projeto Firebase <code className="text-indigo-300">app-aistudio-2026</code>.
+          Gerencie seus dados profissionais, recebimentos via PIX e preferências de avisos.
         </p>
       </div>
 
-      {/* Firebase & Notifications Status */}
+      {/* Connectivity & Notifications Status */}
       <div className="bg-[#131a29] rounded-xl border border-slate-800/90 p-6 space-y-4">
         <h2 className="text-sm font-semibold text-white flex items-center gap-2">
           <Server className="w-4 h-4 text-indigo-400" />
-          <span>Conexão Firestore & Alertas</span>
+          <span>Status e Notificações</span>
         </h2>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
           <div className="bg-[#0b101b] border border-slate-800 rounded-lg p-3.5 space-y-1">
-            <div className="text-slate-400">Projeto Firebase</div>
-            <div className="font-mono font-semibold text-white">app-aistudio-2026</div>
+            <div className="text-slate-400">Ambiente</div>
+            <div className="font-semibold text-white">Central Freela</div>
           </div>
           <div className="bg-[#0b101b] border border-slate-800 rounded-lg p-3.5 space-y-1">
-            <div className="text-slate-400">Chave VITE_FIREBASE_API_KEY</div>
+            <div className="text-slate-400">Status da Sincronização</div>
             <div className={`font-semibold ${isFirebaseConfigured ? 'text-emerald-400' : 'text-amber-400'}`}>
-              {isFirebaseConfigured ? 'Configurada' : 'Não configurada'}
+              {isFirebaseConfigured ? 'Conectado em tempo real' : 'Pendente de configuração'}
             </div>
           </div>
           <div className="bg-[#0b101b] border border-slate-800 rounded-lg p-3.5 space-y-1">
-            <div className="text-slate-400">Notificações do Navegador</div>
+            <div className="text-slate-400">Notificações no Navegador</div>
             <div className="font-semibold text-slate-200 capitalize">
               {notificationPermission === 'granted'
                 ? 'Ativas'
@@ -104,7 +114,7 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#0b101b] hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
           >
             <Bell className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Solicitar Permissão de Notificação</span>
+            <span>Permitir Notificações no Navegador</span>
           </button>
 
           <button
@@ -112,7 +122,7 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
             onClick={onToggleSound}
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#0b101b] hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
           >
-            <span>Alerta Sonoro: {soundEnabled ? 'Ligado' : 'Desligado'}</span>
+            <span>Aviso Sonoro: {soundEnabled ? 'Ativado' : 'Desativado'}</span>
           </button>
         </div>
       </div>
@@ -194,7 +204,6 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
             <label className="text-slate-400 block mb-1">Chave PIX</label>
             <input
               type="text"
-              required
               value={pixKey}
               onChange={(e) => setPixKey(e.target.value)}
               className="w-full px-3 py-2 rounded-lg bg-[#0b101b] border border-slate-800 text-emerald-400 font-mono"
@@ -229,79 +238,20 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
             {savedSuccess && (
               <span className="inline-flex items-center gap-1 font-medium">
                 <Check className="w-3.5 h-3.5" />
-                <span>Alterações salvas</span>
+                <span>Dados atualizados com sucesso!</span>
               </span>
             )}
           </span>
 
           <button
             type="submit"
-            className="px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs cursor-pointer"
+            disabled={saving}
+            className="px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs cursor-pointer disabled:opacity-50"
           >
-            Salvar Alterações
+            {saving ? 'Salvando...' : savedSuccess ? 'Dados Atualizados!' : 'Salvar Dados'}
           </button>
         </div>
       </form>
-
-      {/* Backup & Restore */}
-      <div className="bg-[#131a29] rounded-xl border border-slate-800/90 p-6 space-y-4">
-        <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-          <Database className="w-4 h-4 text-sky-400" />
-          <span>Backup Local</span>
-        </h2>
-
-        {importMessage && (
-          <div className="text-xs text-indigo-300 font-medium">{importMessage}</div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={onExportData}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0b101b] hover:bg-slate-800 text-white text-xs font-medium border border-slate-700 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Exportar JSON</span>
-          </button>
-
-          <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0b101b] hover:bg-slate-800 text-white text-xs font-medium border border-slate-700 cursor-pointer">
-            <Upload className="w-3.5 h-3.5" />
-            <span>Importar JSON</span>
-            <input type="file" accept=".json" onChange={onImportData} className="hidden" />
-          </label>
-
-          {!confirmingReset ? (
-            <button
-              type="button"
-              onClick={() => setConfirmingReset(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs font-medium border border-red-500/30 cursor-pointer sm:ml-auto"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Restaurar Padrão</span>
-            </button>
-          ) : (
-            <div className="flex items-center gap-2 sm:ml-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  onResetData();
-                  setConfirmingReset(false);
-                }}
-                className="px-3 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold cursor-pointer"
-              >
-                Confirmar Restauração
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmingReset(false)}
-                className="px-3 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs cursor-pointer"
-              >
-                Cancelar
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
     </div>
   );
 };
