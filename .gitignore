@@ -67,3 +67,11 @@ node_modules/
 
 # dataconnect generated files
 .dataconnect
+
+# Bot 99freelas local e credenciais
+bot-99freela/__pycache__/
+bot-99freela/*.pyc
+bot-99freela/*firebase*.json
+bot-99freela/*service-account*.json
+bot-99freela/estado_radar.json
+bot-99freela/oportunidades_prontas.txt
