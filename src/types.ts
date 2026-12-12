@@ -9,6 +9,10 @@ export interface OportunidadeFreela {
   prazo: string;
   promptAiStudio: string;
   propostaCliente: string;
+  propostaGerada?: string;
+  propostaPendente?: boolean;
+  erroProposta?: string;
+  propostas?: number;
   criadoEm: any;
 }
 

@@ -7,7 +7,6 @@ import {
   getDoc,
   limit,
   onSnapshot,
-  orderBy,
   query,
   setDoc,
   writeBatch,
@@ -248,32 +247,34 @@ export function App() {
   useEffect(() => {
     if (!db) return;
 
-    let oportunidadesQuery;
-    try {
-      oportunidadesQuery = query(
-        collection(db, 'oportunidades_freela'),
-        orderBy('criadoEm', 'desc'),
-        limit(100)
-      );
-    } catch {
-      oportunidadesQuery = collection(db, 'oportunidades_freela');
-    }
+    const oportunidadesQuery = query(
+      collection(db, 'oportunidades_freela'),
+      limit(100)
+    );
 
     const unsubscribe = onSnapshot(
       oportunidadesQuery,
       (snapshot) => {
         const list: OportunidadeFreela[] = snapshot.docs.map((docSnap) => {
           const d = docSnap.data();
+          const rawPlataforma = String(d.fonte || d.plataforma || '99Freelas');
+          const plataformaLabel =
+            rawPlataforma.toLowerCase() === '99freelas' ? '99Freelas' : rawPlataforma;
+          const resolvedProposta = String(d.propostaGerada || d.propostaCliente || '');
           return {
             id: docSnap.id,
             titulo: String(d.titulo || ''),
-            plataforma: String(d.plataforma || '99Freelas'),
-            link: String(d.link || ''),
+            plataforma: plataformaLabel,
+            link: String(d.url || d.link || ''),
             valorSugerido: Number(d.valorSugerido) || 0,
             prazo: String(d.prazo || ''),
-            promptAiStudio: String(d.promptAiStudio || ''),
-            propostaCliente: String(d.propostaCliente || ''),
-            criadoEm: d.criadoEm,
+            promptAiStudio: String(d.promptAiStudio || d.descricao || ''),
+            propostaCliente: resolvedProposta,
+            propostaGerada: resolvedProposta,
+            propostaPendente: Boolean(d.propostaPendente),
+            erroProposta: String(d.erroProposta || ''),
+            propostas: typeof d.propostas === 'number' ? d.propostas : undefined,
+            criadoEm: d.criadoEm || d.capturadoEm || d.publicadoEm || d.atualizadoEm,
           };
         });
 
