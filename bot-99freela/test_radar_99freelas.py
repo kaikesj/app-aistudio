@@ -1,9 +1,12 @@
+import io
 import os
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+import requests
 from bs4 import BeautifulSoup
 
 import radar_99freelas as radar
@@ -113,6 +116,49 @@ class CalculosTest(unittest.TestCase):
         self.assertEqual(radar.id_documento(primeiro), "projeto_804595")
 
 
+class GroqTest(unittest.TestCase):
+    def resposta_ok(self, post):
+        post.return_value = Mock(
+            ok=True,
+            status_code=200,
+            json=lambda: {"choices": [{"message": {"content": " PROPOSTA: teste "}}]},
+        )
+
+    @patch.dict(os.environ, {"GROQ_API_KEY": "chave-teste", "GROQ_MODEL": "modelo-do-env"})
+    @patch.object(radar.requests, "post")
+    def test_modelo_vem_do_ambiente(self, post):
+        self.resposta_ok(post)
+        self.assertEqual(radar.chamar_groq("oi"), "PROPOSTA: teste")
+        self.assertEqual(post.call_args.kwargs["json"]["model"], "modelo-do-env")
+
+    @patch.dict(os.environ, {"GROQ_API_KEY": "chave-teste"})
+    @patch.object(radar.requests, "post")
+    def test_sem_env_usa_modelo_ativo_padrao(self, post):
+        self.resposta_ok(post)
+        os.environ.pop("GROQ_MODEL", None)
+        radar.chamar_groq("oi")
+        self.assertEqual(post.call_args.kwargs["json"]["model"], "openai/gpt-oss-120b")
+
+    @patch.dict(os.environ, {"GROQ_API_KEY": "chave-teste", "GROQ_MODEL": "modelo-invalido"})
+    @patch.object(radar.requests, "post")
+    def test_erro_http_expoe_detalhes_sem_a_chave(self, post):
+        resposta = Mock(
+            ok=False,
+            status_code=404,
+            text='{"error":{"message":"model_not_found","code":"model_not_found"}}',
+        )
+        resposta.raise_for_status.side_effect = requests.HTTPError("404 Client Error")
+        post.return_value = resposta
+        saida = io.StringIO()
+        with redirect_stdout(saida), self.assertRaises(requests.HTTPError):
+            radar.chamar_groq("oi")
+        log = saida.getvalue()
+        self.assertIn("404", log)
+        self.assertIn("model_not_found", log)
+        self.assertIn("modelo-invalido", log)
+        self.assertNotIn("chave-teste", log)
+
+
 class DeduplicacaoTest(unittest.TestCase):
     def setUp(self):
         self.db = FirestoreFake()
@@ -141,6 +187,7 @@ class DeduplicacaoTest(unittest.TestCase):
         self.assertFalse(radar.salvar_oportunidade(self.db, dict(self.dados), self.fingerprint))
         self.assertEqual(ia.call_count, 1)
         self.assertEqual(len(self.db.referencias), 1)
+        self.assertFalse(self.db.referencias["projeto_123"].dados["propostaPendente"])
 
         alterado = dict(self.dados, propostas=7)
         self.assertFalse(radar.salvar_oportunidade(self.db, alterado, self.fingerprint))
@@ -154,6 +201,20 @@ class DeduplicacaoTest(unittest.TestCase):
         self.assertEqual(ia.call_count, 2)
         self.assertEqual(self.db.referencias["projeto_123"].dados["status"], "nova")
         self.assertEqual(len(self.db.referencias), 1)
+
+    @patch.object(radar, "analisar_com_ia", side_effect=requests.ConnectionError("timeout"))
+    def test_salva_vaga_mesmo_com_a_ia_falhando(self, ia):
+        with redirect_stdout(io.StringIO()):
+            self.assertTrue(radar.salvar_oportunidade(self.db, dict(self.dados), self.fingerprint))
+        salvo = self.db.referencias["projeto_123"].dados
+        self.assertEqual(
+            salvo["propostaGerada"],
+            "Falha ao gerar proposta automaticamente; gerar manualmente.",
+        )
+        self.assertTrue(salvo["propostaPendente"])
+        self.assertIn("timeout", salvo["erroProposta"])
+        self.assertEqual(salvo["hashConteudo"], self.fingerprint)
+        self.assertEqual(salvo["status"], "nova")
 
 
 if __name__ == "__main__":

@@ -20,7 +20,7 @@ ARQUIVO_SAIDA = os.path.join(BASE_DIR, "oportunidades_prontas.txt")
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 PROJETO_FIREBASE = "app-aistudio-2026"
-MODELO_GROQ = "llama-3.3-70b-versatile"
+MODELO_GROQ = "openai/gpt-oss-120b"
 MIN_HORAS_IDADE = 24.0
 MAX_HORAS_IDADE = 72.0
 MAX_PROPOSTAS_PADRAO = 20
@@ -220,17 +220,24 @@ def chamar_groq(prompt):
     chave = os.getenv("GROQ_API_KEY", "").strip()
     if not chave:
         raise ValueError("GROQ_API_KEY não configurada no ambiente ou no arquivo .env")
+    modelo = os.getenv("GROQ_MODEL", "").strip() or MODELO_GROQ
     resposta = requests.post(
         "https://api.groq.com/openai/v1/chat/completions",
         headers={"Authorization": f"Bearer {chave}", "Content-Type": "application/json"},
         json={
-            "model": MODELO_GROQ,
+            "model": modelo,
             "messages": [{"role": "user", "content": prompt}],
             "temperature": 0.4,
             "max_tokens": 900,
         },
         timeout=(10, 45),
     )
+    if not resposta.ok:
+        # O corpo da resposta não contém a chave; nunca logar o header Authorization.
+        print(
+            f"[ERRO GROQ] HTTP {resposta.status_code} | modelo: {modelo} | "
+            f"{resposta.text.strip()[:1000]}"
+        )
     resposta.raise_for_status()
     conteudo = resposta.json()["choices"][0]["message"]["content"].strip()
     if not conteudo:
@@ -285,10 +292,25 @@ def salvar_oportunidade(db, dados, fingerprint):
                 )
             return False
 
-    proposta = analisar_com_ia(
-        dados["titulo"], dados["descricao"], dados["propostas"], dados["idadeHoras"]
+    try:
+        proposta = analisar_com_ia(
+            dados["titulo"], dados["descricao"], dados["propostas"], dados["idadeHoras"]
+        )
+        erro_proposta = None
+    except Exception as erro:
+        # A vaga vale mais que a proposta: salvar mesmo sem a IA.
+        proposta = "Falha ao gerar proposta automaticamente; gerar manualmente."
+        erro_proposta = str(erro)[:500]
+        print(f"[AVISO] Proposta não gerada para {dados['titulo']}; revisar manualmente: {erro}")
+
+    dados.update(
+        {
+            "propostaGerada": proposta,
+            "propostaPendente": erro_proposta is not None,
+            "erroProposta": erro_proposta or "",
+            "hashConteudo": fingerprint,
+        }
     )
-    dados.update({"propostaGerada": proposta, "hashConteudo": fingerprint})
     if existente.exists:
         dados["atualizadoEm"] = SERVER_TIMESTAMP
     else:
