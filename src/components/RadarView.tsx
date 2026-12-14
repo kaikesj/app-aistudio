@@ -14,6 +14,10 @@ import {
   Compass,
   Trash2,
   AlertTriangle,
+  Cloud,
+  Loader2,
+  CheckCircle2,
+  X,
 } from 'lucide-react';
 import { OportunidadeFreela, RadarConfig } from '../types';
 import { formatBRL } from '../utils/storage';
@@ -26,11 +30,20 @@ interface RadarViewProps {
   firestoreError: string | null;
   isSavingConfig: boolean;
   isClearingOpportunities: boolean;
+  isCloudSearching: boolean;
+  cloudWaitSeconds: number;
+  cloudDispatchStatus: {
+    type: 'success' | 'error' | 'missing_token';
+    message: string;
+  } | null;
   loopElapsedSeconds: number;
   countdownSeconds: number;
   notificationPermission: NotificationPermission | 'unsupported';
   soundEnabled: boolean;
   onToggleLoop: () => void;
+  onSearchNow: () => void;
+  onDismissCloudStatus: () => void;
+  onGoToSettings: () => void;
   onUpdateInterval: (intervaloSegundos: number) => void;
   onUpdateMaxPropostas: (maxPropostas: number) => void;
   onToggleStopOnFirst: () => void;
@@ -47,11 +60,17 @@ export const RadarView: React.FC<RadarViewProps> = ({
   firestoreError,
   isSavingConfig,
   isClearingOpportunities,
+  isCloudSearching,
+  cloudWaitSeconds,
+  cloudDispatchStatus,
   loopElapsedSeconds,
   countdownSeconds,
   notificationPermission,
   soundEnabled,
   onToggleLoop,
+  onSearchNow,
+  onDismissCloudStatus,
+  onGoToSettings,
   onUpdateInterval,
   onUpdateMaxPropostas,
   onToggleStopOnFirst,
@@ -185,31 +204,57 @@ export const RadarView: React.FC<RadarViewProps> = ({
       {/* 2. Control Bar */}
       <section className="bg-[#131a29] border border-slate-800/90 rounded-xl p-4 sm:px-5 sm:py-4 flex flex-col xl:flex-row xl:items-end justify-between gap-4">
         <div className="flex flex-wrap items-end gap-4">
-          {/* Ativar / Pausar Busca */}
+          {/* Ativar / Pausar Busca + Buscar Agora */}
           <div>
             <div className="text-xs text-slate-400 mb-1.5">Busca de Vagas</div>
-            <button
-              type="button"
-              disabled={isSavingConfig}
-              onClick={onToggleLoop}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60 ${
-                radarConfig.ativo
-                  ? 'bg-red-600 hover:bg-red-500 shadow-md shadow-red-600/20'
-                  : 'bg-indigo-600 hover:bg-indigo-500 shadow-md shadow-indigo-600/20'
-              }`}
-            >
-              {radarConfig.ativo ? (
-                <>
-                  <Pause className="w-4 h-4 fill-current" />
-                  <span>Pausar Busca</span>
-                </>
-              ) : (
-                <>
-                  <Play className="w-4 h-4 fill-current" />
-                  <span>Ativar Busca</span>
-                </>
-              )}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={isSavingConfig}
+                onClick={onToggleLoop}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60 ${
+                  radarConfig.ativo
+                    ? 'bg-red-600 hover:bg-red-500 shadow-md shadow-red-600/20'
+                    : 'bg-indigo-600 hover:bg-indigo-500 shadow-md shadow-indigo-600/20'
+                }`}
+              >
+                {radarConfig.ativo ? (
+                  <>
+                    <Pause className="w-4 h-4 fill-current" />
+                    <span>Pausar Busca</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>Ativar Busca</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={isSavingConfig || isCloudSearching}
+                onClick={onSearchNow}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold bg-[#0b101b] hover:bg-slate-800 border border-indigo-500/40 text-indigo-300 hover:text-white transition-colors whitespace-nowrap cursor-pointer disabled:opacity-70"
+                title="Executa imediatamente uma busca na nuvem pelo GitHub Actions"
+              >
+                {isCloudSearching ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
+                    <span className="tabular-nums">
+                      {cloudWaitSeconds > 0
+                        ? `Buscando na nuvem (${cloudWaitSeconds}s)`
+                        : 'Conectando à nuvem...'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Cloud className="w-4 h-4 text-indigo-400" />
+                    <span>Buscar Agora</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
           {/* Intervalo */}
@@ -336,6 +381,59 @@ export const RadarView: React.FC<RadarViewProps> = ({
           </button>
         </div>
       </section>
+
+      {/* Cloud Dispatch Feedback Banner */}
+      {cloudDispatchStatus && (
+        <div
+          role="status"
+          className={`rounded-xl border px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-3 ${
+            cloudDispatchStatus.type === 'success'
+              ? 'bg-emerald-950/35 border-emerald-500/35 text-emerald-200'
+              : cloudDispatchStatus.type === 'missing_token'
+                ? 'bg-amber-950/35 border-amber-500/35 text-amber-200'
+                : 'bg-red-950/35 border-red-500/35 text-red-200'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            {cloudDispatchStatus.type === 'success' ? (
+              isCloudSearching ? (
+                <Loader2 className="w-4 h-4 text-emerald-400 animate-spin shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              )
+            ) : (
+              <AlertTriangle
+                className={`w-4 h-4 shrink-0 ${
+                  cloudDispatchStatus.type === 'missing_token'
+                    ? 'text-amber-400'
+                    : 'text-red-400'
+                }`}
+              />
+            )}
+            <span className="leading-relaxed">{cloudDispatchStatus.message}</span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {cloudDispatchStatus.type === 'missing_token' && (
+              <button
+                type="button"
+                onClick={onGoToSettings}
+                className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 font-semibold text-xs cursor-pointer whitespace-nowrap"
+              >
+                Ir para Configurações
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onDismissCloudStatus}
+              aria-label="Fechar aviso"
+              className="p-1 text-slate-400 hover:text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 3. Compact 4-Column Metric Cards */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

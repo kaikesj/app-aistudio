@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { User, QrCode, Check, Bell, Server } from 'lucide-react';
+import { User, QrCode, Check, Bell, Server, KeyRound, Eye, EyeOff, Cloud } from 'lucide-react';
 import { FreelancerProfile } from '../types';
+import { getStoredGithubToken, saveStoredGithubToken } from '../utils/cloudRadar';
 
 interface ProfileSettingsProps {
   profile: FreelancerProfile;
@@ -33,6 +34,17 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
 
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+
+  const [githubToken, setGithubToken] = useState<string>(() => getStoredGithubToken());
+  const [showToken, setShowToken] = useState(false);
+  const [tokenSavedFeedback, setTokenSavedFeedback] = useState(false);
+
+  const handleSaveGithubToken = (e: React.FormEvent) => {
+    e.preventDefault();
+    saveStoredGithubToken(githubToken);
+    setTokenSavedFeedback(true);
+    setTimeout(() => setTokenSavedFeedback(false), 2500);
+  };
 
   useEffect(() => {
     setName(profile.name || '');
@@ -126,6 +138,75 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
           </button>
         </div>
       </div>
+
+      {/* GitHub Cloud Execution Token */}
+      <form
+        onSubmit={handleSaveGithubToken}
+        className="bg-[#131a29] rounded-xl border border-slate-800/90 p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+          <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+            <Cloud className="w-4 h-4 text-indigo-400" />
+            <span>Busca na Nuvem (GitHub Actions)</span>
+          </h2>
+          <span
+            className={`text-xs font-medium px-2.5 py-0.5 rounded-md border ${
+              githubToken.trim()
+                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+            }`}
+          >
+            {githubToken.trim() ? 'Token salvo no navegador' : 'Token não configurado'}
+          </span>
+        </div>
+
+        <p className="text-xs text-slate-400 leading-relaxed">
+          Cole seu <strong className="text-slate-200">GitHub Personal Access Token</strong> (com permissão de{' '}
+          <span className="text-slate-200">Actions: Read and write</span> ou escopo <code className="text-indigo-300">workflow</code>) para disparar a busca na nuvem mesmo com o computador desligado. O token fica salvo apenas neste navegador.
+        </p>
+
+        <div className="space-y-2">
+          <label htmlFor="github-pat-input" className="text-xs text-slate-300 flex items-center gap-1.5">
+            <KeyRound className="w-3.5 h-3.5 text-indigo-400" />
+            <span>GitHub Personal Access Token</span>
+          </label>
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <div className="relative flex-1">
+              <input
+                id="github-pat-input"
+                type={showToken ? 'text' : 'password'}
+                value={githubToken}
+                onChange={(e) => setGithubToken(e.target.value)}
+                placeholder="ghp_... ou github_pat_..."
+                autoComplete="off"
+                className="w-full pl-3 pr-10 py-2 rounded-lg bg-[#0b101b] border border-slate-800 text-xs font-mono text-white focus:outline-none focus:border-indigo-500"
+              />
+              <button
+                type="button"
+                onClick={() => setShowToken((prev) => !prev)}
+                aria-label={showToken ? 'Ocultar token' : 'Mostrar token'}
+                title={showToken ? 'Ocultar token' : 'Mostrar token'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer p-0.5"
+              >
+                {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs whitespace-nowrap cursor-pointer inline-flex items-center justify-center gap-1.5"
+            >
+              {tokenSavedFeedback ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-300" />
+                  <span>Token Salvo!</span>
+                </>
+              ) : (
+                <span>Salvar Token</span>
+              )}
+            </button>
+          </div>
+        </div>
+      </form>
 
       {/* Freelancer Profile Form */}
       <form onSubmit={handleSubmit} className="bg-[#131a29] rounded-xl border border-slate-800/90 p-6 space-y-6">

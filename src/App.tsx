@@ -33,6 +33,7 @@ import {
   DEFAULT_PROFILE,
   DEFAULT_RADAR_CONFIG,
 } from './utils/storage';
+import { dispararRadarNuvem, getStoredGithubToken } from './utils/cloudRadar';
 import { playSubtleNotificationChime } from './utils/sound';
 import { Sidebar, NavTab } from './components/Sidebar';
 import { RadarView } from './components/RadarView';
@@ -56,6 +57,14 @@ export function App() {
   const [firestoreError, setFirestoreError] = useState<string | null>(null);
   const [isSavingConfig, setIsSavingConfig] = useState(false);
   const [isClearingOpportunities, setIsClearingOpportunities] = useState(false);
+
+  // Cloud GitHub Actions dispatch state
+  const [isCloudSearching, setIsCloudSearching] = useState(false);
+  const [cloudWaitSeconds, setCloudWaitSeconds] = useState(0);
+  const [cloudDispatchStatus, setCloudDispatchStatus] = useState<{
+    type: 'success' | 'error' | 'missing_token';
+    message: string;
+  } | null>(null);
 
   // Loop timers
   const [loopElapsedSeconds, setLoopElapsedSeconds] = useState(0);
@@ -375,10 +384,28 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [radarConfig.ativo, radarConfig.intervaloSegundos]);
 
-  // 8. Stop loop automatically in Firestore if browser tab/window closes
+  // Countdown while cloud workflow executes (~30s)
+  useEffect(() => {
+    if (cloudWaitSeconds <= 0) return;
+
+    const timer = window.setInterval(() => {
+      setCloudWaitSeconds((prev) => {
+        if (prev <= 1) {
+          setIsCloudSearching(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [cloudWaitSeconds]);
+
+  // 8. Stop local loop automatically in Firestore if browser tab/window closes (skip when cloud token is configured)
   useEffect(() => {
     const handleUnload = () => {
       if (!radarConfigRef.current.ativo) return;
+      if (getStoredGithubToken()) return;
       if (db) {
         setDoc(doc(db, 'config_bot', 'radar'), { ativo: false }, { merge: true }).catch(() => {});
       }
@@ -393,6 +420,24 @@ export function App() {
     };
   }, []);
 
+  const triggerCloudRadarDispatch = async () => {
+    setIsCloudSearching(true);
+    setCloudWaitSeconds(0);
+    setCloudDispatchStatus(null);
+
+    const result = await dispararRadarNuvem();
+    if (result.ok) {
+      setCloudDispatchStatus({ type: 'success', message: result.message });
+      setCloudWaitSeconds(30);
+    } else if (result.missingToken) {
+      setIsCloudSearching(false);
+      setCloudDispatchStatus({ type: 'missing_token', message: result.message });
+    } else {
+      setIsCloudSearching(false);
+      setCloudDispatchStatus({ type: 'error', message: result.message });
+    }
+  };
+
   // Radar handlers
   const handleToggleLoop = async () => {
     const nextActive = !radarConfig.ativo;
@@ -401,7 +446,25 @@ export function App() {
         .then((perm) => setNotificationPermission(perm))
         .catch(() => {});
     }
+
     await persistRadarConfig({ ativo: nextActive });
+
+    if (nextActive) {
+      await triggerCloudRadarDispatch();
+    } else {
+      setIsCloudSearching(false);
+      setCloudWaitSeconds(0);
+    }
+  };
+
+  const handleSearchNow = async () => {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      Notification.requestPermission()
+        .then((perm) => setNotificationPermission(perm))
+        .catch(() => {});
+    }
+    await persistRadarConfig({ ativo: true });
+    await triggerCloudRadarDispatch();
   };
 
   const handleUpdateInterval = async (intervaloSegundos: number) => {
@@ -545,11 +608,17 @@ export function App() {
               firestoreError={firestoreError}
               isSavingConfig={isSavingConfig}
               isClearingOpportunities={isClearingOpportunities}
+              isCloudSearching={isCloudSearching}
+              cloudWaitSeconds={cloudWaitSeconds}
+              cloudDispatchStatus={cloudDispatchStatus}
               loopElapsedSeconds={loopElapsedSeconds}
               countdownSeconds={countdownSeconds}
               notificationPermission={notificationPermission}
               soundEnabled={soundEnabled}
               onToggleLoop={handleToggleLoop}
+              onSearchNow={handleSearchNow}
+              onDismissCloudStatus={() => setCloudDispatchStatus(null)}
+              onGoToSettings={() => setCurrentTab('configuracoes')}
               onUpdateInterval={handleUpdateInterval}
               onUpdateMaxPropostas={handleUpdateMaxPropostas}
               onToggleStopOnFirst={handleToggleStopOnFirst}
