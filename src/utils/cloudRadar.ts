@@ -30,8 +30,8 @@ export function saveStoredGithubToken(token: string): void {
   }
 }
 
-export async function dispararRadarNuvem(): Promise<CloudDispatchResult> {
-  const token = getStoredGithubToken();
+export async function dispararRadarNuvem(githubToken?: string): Promise<CloudDispatchResult> {
+  const token = (githubToken || getStoredGithubToken()).trim();
   if (!token) {
     return {
       ok: false,

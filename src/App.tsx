@@ -33,7 +33,11 @@ import {
   DEFAULT_PROFILE,
   DEFAULT_RADAR_CONFIG,
 } from './utils/storage';
-import { dispararRadarNuvem, getStoredGithubToken } from './utils/cloudRadar';
+import {
+  dispararRadarNuvem,
+  getStoredGithubToken,
+  saveStoredGithubToken,
+} from './utils/cloudRadar';
 import { playSubtleNotificationChime } from './utils/sound';
 import { Sidebar, NavTab } from './components/Sidebar';
 import { RadarView } from './components/RadarView';
@@ -49,14 +53,39 @@ export function App() {
   const [profile, setProfile] = useState<FreelancerProfile>(DEFAULT_PROFILE);
   const [projects, setProjects] = useState<ProjectTask[]>([]);
   const [pricing, setPricing] = useState<PricingFactors>(DEFAULT_PRICING);
-  const [radarConfig, setRadarConfig] = useState<RadarConfig>(DEFAULT_RADAR_CONFIG);
+  const [radarConfig, setRadarConfig] = useState<RadarConfig>(() => ({
+    ...DEFAULT_RADAR_CONFIG,
+    githubToken: getStoredGithubToken(),
+  }));
   const [oportunidades, setOportunidades] = useState<OportunidadeFreela[]>([]);
 
   // UI state
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
-  const [firestoreError, setFirestoreError] = useState<string | null>(null);
+  const [firestoreErrors, setFirestoreErrors] = useState<{
+    connection?: string | null;
+    radar?: string | null;
+    oportunidades?: string | null;
+    projetos?: string | null;
+  }>({});
   const [isSavingConfig, setIsSavingConfig] = useState(false);
   const [isClearingOpportunities, setIsClearingOpportunities] = useState(false);
+
+  const setScopedFirestoreError = useCallback(
+    (scope: 'connection' | 'radar' | 'oportunidades' | 'projetos', error: string | null) => {
+      setFirestoreErrors((prev) => {
+        if (prev[scope] === error) return prev;
+        return { ...prev, [scope]: error };
+      });
+    },
+    []
+  );
+
+  const firestoreError =
+    firestoreErrors.connection ||
+    firestoreErrors.radar ||
+    firestoreErrors.oportunidades ||
+    firestoreErrors.projetos ||
+    null;
 
   // Cloud GitHub Actions dispatch state
   const [isCloudSearching, setIsCloudSearching] = useState(false);
@@ -94,10 +123,12 @@ export function App() {
     if (!isFirebaseConfigured) return;
     testConnection().then((res) => {
       if (!res.ok && res.error) {
-        setFirestoreError(res.error);
+        setScopedFirestoreError('connection', res.error);
+      } else {
+        setScopedFirestoreError('connection', null);
       }
     });
-  }, []);
+  }, [setScopedFirestoreError]);
 
   // 1. Subscribe to config_bot/radar and auto-initialize if not existing
   useEffect(() => {
@@ -133,6 +164,14 @@ export function App() {
             setDoc(configDocRef, { maxPropostas: 95 }, { merge: true }).catch(() => {});
           }
 
+          const firestoreGithubToken =
+            typeof data.githubToken === 'string' ? data.githubToken.trim() : '';
+          const resolvedGithubToken = firestoreGithubToken || getStoredGithubToken();
+
+          if (firestoreGithubToken) {
+            saveStoredGithubToken(firestoreGithubToken);
+          }
+
           setRadarConfig({
             ativo: typeof data.ativo === 'boolean' ? data.ativo : false,
             intervaloSegundos:
@@ -148,6 +187,7 @@ export function App() {
             palavrasChave: resolvedKeywords,
             palavrasExcluidas: Array.isArray(data.palavrasExcluidas) ? data.palavrasExcluidas : [],
             perfilBase: typeof data.perfilBase === 'string' ? data.perfilBase : '',
+            githubToken: resolvedGithubToken,
           });
 
           if (data.pricing) {
@@ -156,17 +196,17 @@ export function App() {
               ...data.pricing,
             }));
           }
-          setFirestoreError(null);
+          setScopedFirestoreError('radar', null);
         }
       },
       (error) => {
         const info = handleFirestoreError(error, OperationType.GET, 'config_bot/radar');
-        setFirestoreError(info.error);
+        setScopedFirestoreError('radar', info.error);
       }
     );
 
     return unsubscribe;
-  }, []);
+  }, [setScopedFirestoreError]);
 
   // 2. Subscribe to config_bot/perfil and auto-initialize if not existing
   useEffect(() => {
@@ -213,10 +253,10 @@ export function App() {
     setIsSavingConfig(true);
     try {
       await setDoc(doc(db, 'config_bot', 'radar'), nextConfig, { merge: true });
-      setFirestoreError(null);
+      setScopedFirestoreError('radar', null);
     } catch (error) {
       const info = handleFirestoreError(error, OperationType.WRITE, 'config_bot/radar');
-      setFirestoreError(info.error);
+      setScopedFirestoreError('radar', info.error);
     } finally {
       setIsSavingConfig(false);
     }
@@ -312,24 +352,27 @@ export function App() {
         }
 
         setOportunidades(list);
-        setFirestoreError(null);
+        setScopedFirestoreError('oportunidades', null);
       },
       (error) => {
         const info = handleFirestoreError(error, OperationType.LIST, 'oportunidades_freela');
-        setFirestoreError(info.error);
+        setScopedFirestoreError('oportunidades', info.error);
       }
     );
 
     return unsubscribe;
-  }, [handleNewOpportunitiesDetected]);
+  }, [handleNewOpportunitiesDetected, setScopedFirestoreError]);
 
   // 6. Subscribe to projetos_financeiro collection in real time
   useEffect(() => {
     if (!db) return;
 
-    const projectsCollection = collection(db, 'projetos_financeiro');
+    const projectsQuery = query(
+      collection(db, 'projetos_financeiro'),
+      limit(100)
+    );
     const unsubscribe = onSnapshot(
-      projectsCollection,
+      projectsQuery,
       (snapshot) => {
         const list: ProjectTask[] = snapshot.docs.map((docSnap) => {
           const d = docSnap.data();
@@ -350,16 +393,16 @@ export function App() {
         list.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
 
         setProjects(list);
-        setFirestoreError(null);
+        setScopedFirestoreError('projetos', null);
       },
       (error) => {
         const info = handleFirestoreError(error, OperationType.LIST, 'projetos_financeiro');
-        setFirestoreError(info.error);
+        setScopedFirestoreError('projetos', info.error);
       }
     );
 
     return unsubscribe;
-  }, []);
+  }, [setScopedFirestoreError]);
 
   // 7. Loop stopwatch and countdown timer
   useEffect(() => {
@@ -405,7 +448,7 @@ export function App() {
   useEffect(() => {
     const handleUnload = () => {
       if (!radarConfigRef.current.ativo) return;
-      if (getStoredGithubToken()) return;
+      if (radarConfigRef.current.githubToken || getStoredGithubToken()) return;
       if (db) {
         setDoc(doc(db, 'config_bot', 'radar'), { ativo: false }, { merge: true }).catch(() => {});
       }
@@ -425,7 +468,8 @@ export function App() {
     setCloudWaitSeconds(0);
     setCloudDispatchStatus(null);
 
-    const result = await dispararRadarNuvem();
+    const githubToken = (radarConfigRef.current.githubToken || getStoredGithubToken()).trim();
+    const result = await dispararRadarNuvem(githubToken);
     if (result.ok) {
       setCloudDispatchStatus({ type: 'success', message: result.message });
       setCloudWaitSeconds(30);
@@ -482,6 +526,13 @@ export function App() {
     await persistRadarConfig({ maxPropostas: safeMax });
   };
 
+  const handleSaveGithubToken = async (token: string) => {
+    const trimmed = token.trim();
+    saveStoredGithubToken(trimmed);
+    setRadarConfig((prev) => ({ ...prev, githubToken: trimmed }));
+    await persistRadarConfig({ githubToken: trimmed });
+  };
+
   const handleRequestNotifications = () => {
     if (typeof Notification === 'undefined') {
       setNotificationPermission('unsupported');
@@ -522,7 +573,7 @@ export function App() {
       await setDoc(doc(firestore, 'config_bot', 'perfil'), updatedProfile, { merge: true });
     } catch (error) {
       const info = handleFirestoreError(error, OperationType.WRITE, 'config_bot/perfil');
-      setFirestoreError(info.error);
+      setScopedFirestoreError('radar', info.error);
     }
   };
 
@@ -534,7 +585,7 @@ export function App() {
       await deleteDoc(doc(firestore, 'oportunidades_freela', id));
     } catch (error) {
       const info = handleFirestoreError(error, OperationType.DELETE, `oportunidades_freela/${id}`);
-      setFirestoreError(info.error);
+      setScopedFirestoreError('oportunidades', info.error);
     }
   };
 
@@ -551,7 +602,7 @@ export function App() {
       await batch.commit();
     } catch (error) {
       const info = handleFirestoreError(error, OperationType.DELETE, 'oportunidades_freela');
-      setFirestoreError(info.error);
+      setScopedFirestoreError('oportunidades', info.error);
     } finally {
       setIsClearingOpportunities(false);
     }
@@ -566,9 +617,10 @@ export function App() {
         ...projectData,
         createdAt: new Date().toISOString(),
       });
+      setScopedFirestoreError('projetos', null);
     } catch (error) {
       const info = handleFirestoreError(error, OperationType.CREATE, 'projetos_financeiro');
-      setFirestoreError(info.error);
+      setScopedFirestoreError('projetos', info.error);
     }
   };
 
@@ -577,9 +629,10 @@ export function App() {
     if (!firestore) return;
     try {
       await setDoc(doc(firestore, 'projetos_financeiro', id), { status: newStatus }, { merge: true });
+      setScopedFirestoreError('projetos', null);
     } catch (error) {
       const info = handleFirestoreError(error, OperationType.UPDATE, `projetos_financeiro/${id}`);
-      setFirestoreError(info.error);
+      setScopedFirestoreError('projetos', info.error);
     }
   };
 
@@ -588,9 +641,10 @@ export function App() {
     if (!firestore) return;
     try {
       await deleteDoc(doc(firestore, 'projetos_financeiro', id));
+      setScopedFirestoreError('projetos', null);
     } catch (error) {
       const info = handleFirestoreError(error, OperationType.DELETE, `projetos_financeiro/${id}`);
-      setFirestoreError(info.error);
+      setScopedFirestoreError('projetos', info.error);
     }
   };
 
@@ -632,6 +686,7 @@ export function App() {
           {currentTab === 'projetos' && (
             <ProjectsFinanceView
               projects={projects}
+              firestoreError={firestoreErrors.projetos || firestoreErrors.connection || null}
               onAddProject={handleAddProject}
               onUpdateProjectStatus={handleUpdateProjectStatus}
               onDeleteProject={handleDeleteProject}
@@ -651,10 +706,12 @@ export function App() {
           {currentTab === 'configuracoes' && (
             <ProfileSettings
               profile={profile}
+              githubToken={radarConfig.githubToken || ''}
               isFirebaseConfigured={isFirebaseConfigured}
               soundEnabled={soundEnabled}
               notificationPermission={notificationPermission}
               onSaveProfile={handleSaveProfile}
+              onSaveGithubToken={handleSaveGithubToken}
               onToggleSound={() => setSoundEnabled((prev) => !prev)}
               onRequestNotifications={handleRequestNotifications}
             />

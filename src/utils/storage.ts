@@ -19,6 +19,7 @@ export const DEFAULT_RADAR_CONFIG: RadarConfig = {
   palavrasChave: DEFAULT_KEYWORDS,
   palavrasExcluidas: [],
   perfilBase: '',
+  githubToken: '',
 };
 
 export const DEFAULT_PROFILE: FreelancerProfile = {

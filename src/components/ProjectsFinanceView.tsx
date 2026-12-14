@@ -9,12 +9,14 @@ import {
   DollarSign,
   Briefcase,
   X,
+  AlertTriangle,
 } from 'lucide-react';
 import { ProjectStatus, ProjectTask } from '../types';
 import { formatBRL, formatDateBR } from '../utils/storage';
 
 interface ProjectsFinanceViewProps {
   projects: ProjectTask[];
+  firestoreError?: string | null;
   onAddProject: (project: Omit<ProjectTask, 'id' | 'createdAt'>) => Promise<void>;
   onUpdateProjectStatus: (id: string, newStatus: ProjectStatus) => Promise<void>;
   onDeleteProject: (id: string) => Promise<void>;
@@ -30,6 +32,7 @@ const COLUMNS: { id: ProjectStatus; title: string; colorClass: string }[] = [
 
 export const ProjectsFinanceView: React.FC<ProjectsFinanceViewProps> = ({
   projects,
+  firestoreError,
   onAddProject,
   onUpdateProjectStatus,
   onDeleteProject,
@@ -120,6 +123,20 @@ export const ProjectsFinanceView: React.FC<ProjectsFinanceViewProps> = ({
           <span>Novo Projeto</span>
         </button>
       </div>
+
+      {firestoreError && (
+        <div className="bg-amber-950/35 border border-amber-500/35 rounded-xl px-4 py-3 text-xs text-amber-200 flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-semibold text-amber-100">
+              Sem permissão para acessar a coleção &quot;projetos_financeiro&quot; no Firestore
+            </p>
+            <p className="text-amber-200/85">
+              Atualize e publique as regras do arquivo <code className="text-amber-100">firestore.rules</code> no Console do Firebase (projeto <code className="text-amber-100">app-aistudio-2026</code>) para liberar leitura e escrita em <code className="text-amber-100">projetos_financeiro</code>.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Financial Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

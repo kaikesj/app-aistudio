@@ -24,6 +24,7 @@ export interface RadarConfig {
   palavrasChave: string[];
   palavrasExcluidas: string[];
   perfilBase: string;
+  githubToken?: string;
   pricing?: PricingFactors;
 }
 

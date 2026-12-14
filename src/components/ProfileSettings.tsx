@@ -1,24 +1,28 @@
 import React, { useState, useEffect } from 'react';
 import { User, QrCode, Check, Bell, Server, KeyRound, Eye, EyeOff, Cloud } from 'lucide-react';
 import { FreelancerProfile } from '../types';
-import { getStoredGithubToken, saveStoredGithubToken } from '../utils/cloudRadar';
+import { getStoredGithubToken } from '../utils/cloudRadar';
 
 interface ProfileSettingsProps {
   profile: FreelancerProfile;
+  githubToken: string;
   isFirebaseConfigured: boolean;
   soundEnabled: boolean;
   notificationPermission: NotificationPermission | 'unsupported';
   onSaveProfile: (profile: FreelancerProfile) => Promise<void>;
+  onSaveGithubToken: (token: string) => Promise<void>;
   onToggleSound: () => void;
   onRequestNotifications: () => void;
 }
 
 export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
   profile,
+  githubToken,
   isFirebaseConfigured,
   soundEnabled,
   notificationPermission,
   onSaveProfile,
+  onSaveGithubToken,
   onToggleSound,
   onRequestNotifications,
 }) => {
@@ -35,15 +39,25 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
-  const [githubToken, setGithubToken] = useState<string>(() => getStoredGithubToken());
+  const [tokenInput, setTokenInput] = useState<string>(() => githubToken || getStoredGithubToken());
   const [showToken, setShowToken] = useState(false);
+  const [savingToken, setSavingToken] = useState(false);
   const [tokenSavedFeedback, setTokenSavedFeedback] = useState(false);
 
-  const handleSaveGithubToken = (e: React.FormEvent) => {
+  useEffect(() => {
+    setTokenInput(githubToken || getStoredGithubToken());
+  }, [githubToken]);
+
+  const handleSaveGithubToken = async (e: React.FormEvent) => {
     e.preventDefault();
-    saveStoredGithubToken(githubToken);
-    setTokenSavedFeedback(true);
-    setTimeout(() => setTokenSavedFeedback(false), 2500);
+    setSavingToken(true);
+    try {
+      await onSaveGithubToken(tokenInput);
+      setTokenSavedFeedback(true);
+      setTimeout(() => setTokenSavedFeedback(false), 2500);
+    } finally {
+      setSavingToken(false);
+    }
   };
 
   useEffect(() => {
@@ -151,18 +165,18 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
           </h2>
           <span
             className={`text-xs font-medium px-2.5 py-0.5 rounded-md border ${
-              githubToken.trim()
+              (githubToken || tokenInput).trim()
                 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                 : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
             }`}
           >
-            {githubToken.trim() ? 'Token salvo no navegador' : 'Token não configurado'}
+            {(githubToken || tokenInput).trim() ? 'Token sincronizado' : 'Token não configurado'}
           </span>
         </div>
 
         <p className="text-xs text-slate-400 leading-relaxed">
           Cole seu <strong className="text-slate-200">GitHub Personal Access Token</strong> (com permissão de{' '}
-          <span className="text-slate-200">Actions: Read and write</span> ou escopo <code className="text-indigo-300">workflow</code>) para disparar a busca na nuvem mesmo com o computador desligado. O token fica salvo apenas neste navegador.
+          <span className="text-slate-200">Actions: Read and write</span> ou escopo <code className="text-indigo-300">workflow</code>) para disparar a busca na nuvem mesmo com o computador desligado. O token é salvo no banco de dados em tempo real com cópia local no navegador.
         </p>
 
         <div className="space-y-2">
@@ -175,8 +189,8 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
               <input
                 id="github-pat-input"
                 type={showToken ? 'text' : 'password'}
-                value={githubToken}
-                onChange={(e) => setGithubToken(e.target.value)}
+                value={tokenInput}
+                onChange={(e) => setTokenInput(e.target.value)}
                 placeholder="ghp_... ou github_pat_..."
                 autoComplete="off"
                 className="w-full pl-3 pr-10 py-2 rounded-lg bg-[#0b101b] border border-slate-800 text-xs font-mono text-white focus:outline-none focus:border-indigo-500"
@@ -193,9 +207,12 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
             </div>
             <button
               type="submit"
-              className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs whitespace-nowrap cursor-pointer inline-flex items-center justify-center gap-1.5"
+              disabled={savingToken}
+              className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs whitespace-nowrap cursor-pointer inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
             >
-              {tokenSavedFeedback ? (
+              {savingToken ? (
+                <span>Salvando...</span>
+              ) : tokenSavedFeedback ? (
                 <>
                   <Check className="w-3.5 h-3.5 text-emerald-300" />
                   <span>Token Salvo!</span>
