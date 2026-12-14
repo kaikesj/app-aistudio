@@ -1,12 +1,23 @@
 export type ProjectStatus = 'briefing' | 'in_progress' | 'review' | 'completed' | 'paid';
 
+export interface AjusteComplexidade {
+  aplicado: boolean;
+  motivo: string;
+  percentualAcrescimo: number;
+  pisoAplicado: boolean;
+  fatores: string[];
+}
+
 export interface OportunidadeFreela {
   id: string;
   titulo: string;
   plataforma: string;
   link: string;
   valorSugerido: number;
+  valorBase?: number;
   prazo: string;
+  prazoBase?: string;
+  ajusteComplexidade?: AjusteComplexidade;
   promptAiStudio: string;
   propostaCliente: string;
   propostaGerada?: string;

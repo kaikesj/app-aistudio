@@ -38,6 +38,7 @@ import {
   getStoredGithubToken,
   saveStoredGithubToken,
 } from './utils/cloudRadar';
+import { estimateOpportunityComplexity } from './utils/complexityEstimator';
 import { playSubtleNotificationChime } from './utils/sound';
 import { Sidebar, NavTab } from './components/Sidebar';
 import { RadarView } from './components/RadarView';
@@ -310,14 +311,30 @@ export function App() {
           const plataformaLabel =
             rawPlataforma.toLowerCase() === '99freelas' ? '99Freelas' : rawPlataforma;
           const resolvedProposta = String(d.propostaGerada || d.propostaCliente || '');
+          const titulo = String(d.titulo || '');
+          const promptAiStudio = String(d.promptAiStudio || d.descricao || '');
+          const combinedDescription = [d.descricao, d.promptAiStudio]
+            .map((part) => String(part || '').trim())
+            .filter(Boolean)
+            .join(' ');
+          const estimate = estimateOpportunityComplexity({
+            titulo,
+            descricao: combinedDescription,
+            valorBase: Number(d.valorSugerido) || 0,
+            prazoBase: String(d.prazo || ''),
+            prazoDiasBase: typeof d.prazoDias === 'number' ? d.prazoDias : undefined,
+          });
           return {
             id: docSnap.id,
-            titulo: String(d.titulo || ''),
+            titulo,
             plataforma: plataformaLabel,
             link: String(d.url || d.link || ''),
-            valorSugerido: Number(d.valorSugerido) || 0,
-            prazo: String(d.prazo || ''),
-            promptAiStudio: String(d.promptAiStudio || d.descricao || ''),
+            valorSugerido: estimate.valorSugerido,
+            valorBase: estimate.valorBase,
+            prazo: estimate.prazo,
+            prazoBase: estimate.prazoBase,
+            ajusteComplexidade: estimate.ajusteComplexidade,
+            promptAiStudio,
             propostaCliente: resolvedProposta,
             propostaGerada: resolvedProposta,
             propostaPendente: Boolean(d.propostaPendente),

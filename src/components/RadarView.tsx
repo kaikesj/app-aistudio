@@ -18,6 +18,7 @@ import {
   Loader2,
   CheckCircle2,
   X,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { OportunidadeFreela, RadarConfig } from '../types';
 import { formatBRL } from '../utils/storage';
@@ -548,11 +549,16 @@ export const RadarView: React.FC<RadarViewProps> = ({
                       type="button"
                       onClick={() => setExpandedId(isExpanded ? null : op.id)}
                       aria-expanded={isExpanded}
-                      className="flex-1 text-left cursor-pointer truncate"
+                      className="flex-1 min-w-0 text-left cursor-pointer"
                     >
                       <span className="text-sm font-semibold text-white truncate block">
                         {op.titulo || 'Vaga sem título'}
                       </span>
+                      {op.ajusteComplexidade?.aplicado && (
+                        <span className="text-[11px] text-indigo-300/90 truncate block mt-0.5">
+                          {op.ajusteComplexidade.motivo}
+                        </span>
+                      )}
                     </button>
 
                     <div className="flex items-center gap-3 shrink-0">
@@ -603,6 +609,15 @@ export const RadarView: React.FC<RadarViewProps> = ({
                           <div className="text-lg font-bold text-white tabular-nums">
                             {formatBRL(Number(op.valorSugerido) || 0)}
                           </div>
+                          {op.ajusteComplexidade?.aplicado && (
+                            <div className="text-[11px] text-indigo-300/90 tabular-nums">
+                              {op.valorBase && op.valorBase > 0
+                                ? `Base ${formatBRL(op.valorBase)} (+${op.ajusteComplexidade.percentualAcrescimo}%${
+                                    op.ajusteComplexidade.pisoAplicado ? ' · piso R$ 650' : ''
+                                  })`
+                                : 'Piso mínimo sugerido (R$ 650)'}
+                            </div>
+                          )}
                         </div>
 
                         <div className="bg-[#0b101b] border border-slate-800/90 rounded-lg p-3.5 space-y-1">
@@ -610,6 +625,13 @@ export const RadarView: React.FC<RadarViewProps> = ({
                           <div className="text-lg font-bold text-white">
                             {op.prazo || 'A combinar'}
                           </div>
+                          {op.ajusteComplexidade?.aplicado &&
+                            op.prazoBase &&
+                            op.prazoBase !== op.prazo && (
+                              <div className="text-[11px] text-slate-400">
+                                Prazo inicial: {op.prazoBase}
+                              </div>
+                            )}
                         </div>
 
                         <div className="bg-[#0b101b] border border-slate-800/90 rounded-lg p-3.5 flex items-center justify-center">
@@ -624,6 +646,25 @@ export const RadarView: React.FC<RadarViewProps> = ({
                           </a>
                         </div>
                       </div>
+
+                      {op.ajusteComplexidade?.aplicado && (
+                        <div className="bg-indigo-950/30 border border-indigo-500/25 rounded-lg px-3.5 py-2.5 text-xs text-indigo-200 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                            <span>
+                              <strong className="font-semibold text-indigo-100">
+                                Ajuste de complexidade:
+                              </strong>{' '}
+                              {op.ajusteComplexidade.motivo}.
+                            </span>
+                          </div>
+                          {op.ajusteComplexidade.fatores.length > 0 && (
+                            <span className="text-[11px] text-indigo-300/90 whitespace-nowrap">
+                              {op.ajusteComplexidade.fatores.join(' · ')}
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                       {/* Bottom Row: 2 Columns (Roteiro do Projeto + Texto da Proposta) */}
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
