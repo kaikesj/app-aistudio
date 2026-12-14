@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import time
 import unicodedata
 from datetime import datetime, timedelta, timezone
@@ -229,6 +230,7 @@ def chamar_groq(prompt):
             "messages": [{"role": "user", "content": prompt}],
             "temperature": 0.4,
             "max_tokens": 900,
+            "response_format": {"type": "json_object"},
         },
         timeout=(10, 45),
     )
@@ -249,19 +251,57 @@ def analisar_com_ia(titulo, descricao, propostas, horas_idade):
     prompt = f"""
 Você ajuda um desenvolvedor brasileiro que está montando portfólio no 99Freelas.
 Avalie a aderência do projeto a desenvolvimento web, Python, automação e Firebase.
-Depois escreva uma proposta objetiva, persuasiva e humana, com valor inicial em reais
-e prazo estimado em dias. Não invente experiência nem resultados. Mencione que uma
-demonstração pode ser enviada no chat. Não faça cálculos de comissão.
+Precifique de forma competitiva para conquistar clientes sem parecer amador ou caro:
+- Tarefas, scripts e bots pontuais: entre R$ 350 e R$ 750.
+- Sistemas web, dashboards ou integrações múltiplas: entre R$ 800 e R$ 1.800.
+- Com mais de 10 propostas concorrentes, use o terço inferior da faixa escolhida.
+- Nunca sugira menos de R$ 250 nem mais de R$ 2.500 para escopos padrão.
+Escolha um prazo realista entre 3 e 15 dias. Não invente experiência nem resultados.
+Mencione que uma demonstração pode ser enviada no chat. Não calcule comissões.
 
 Projeto publicado há aproximadamente {horas_idade:.1f} horas, com {propostas} propostas.
 TÍTULO: {titulo}
 DESCRIÇÃO: {descricao}
 
-Responda exatamente neste formato:
-ADERÊNCIA: [ALTA, MÉDIA ou BAIXA — motivo em uma frase]
-PROPOSTA: [texto pronto para enviar ao cliente]
+Retorne apenas um JSON válido, sem markdown, com exatamente estas quatro chaves:
+{{
+  "valor_sugerido": 550,
+  "prazo_dias": 5,
+  "aderencia": "ALTA, MÉDIA ou BAIXA, seguida de um motivo breve",
+  "proposta": "texto limpo, objetivo, persuasivo e humano, pronto para o cliente"
+}}
+A proposta deve mencionar naturalmente o valor e o prazo escolhidos, sem rótulos como PROPOSTA:.
 """
-    return chamar_groq(prompt)
+    analise = json.loads(chamar_groq(prompt))
+    campos = {"valor_sugerido", "prazo_dias", "aderencia", "proposta"}
+    if not isinstance(analise, dict) or set(analise) != campos:
+        raise ValueError("A Groq retornou um JSON com campos inválidos")
+
+    valor = analise["valor_sugerido"]
+    prazo = analise["prazo_dias"]
+    if (
+        isinstance(valor, bool)
+        or not isinstance(valor, (int, float))
+        or not 250 <= valor <= 2500
+    ):
+        raise ValueError("A Groq retornou um valor sugerido fora da faixa permitida")
+    if isinstance(prazo, bool) or not isinstance(prazo, int) or not 3 <= prazo <= 15:
+        raise ValueError("A Groq retornou um prazo inválido")
+    if not all(
+        isinstance(analise[campo], str) and analise[campo].strip()
+        for campo in ("aderencia", "proposta")
+    ):
+        raise ValueError("A Groq retornou aderência ou proposta vazia")
+    if not re.match(r"^(alta|media|baixa)\b", normalizar_texto(analise["aderencia"])):
+        raise ValueError("A Groq retornou uma aderência inválida")
+
+    analise["aderencia"] = analise["aderencia"].strip()
+    analise["proposta"] = re.sub(
+        r"^PROPOSTA\s*:\s*", "", analise["proposta"].strip(), flags=re.IGNORECASE
+    ).strip()
+    if not analise["proposta"]:
+        raise ValueError("A Groq retornou uma proposta vazia")
+    return analise
 
 
 def baixar_pagina(sessao, url):
@@ -293,19 +333,30 @@ def salvar_oportunidade(db, dados, fingerprint):
             return False
 
     try:
-        proposta = analisar_com_ia(
+        analise = analisar_com_ia(
             dados["titulo"], dados["descricao"], dados["propostas"], dados["idadeHoras"]
         )
         erro_proposta = None
     except Exception as erro:
         # A vaga vale mais que a proposta: salvar mesmo sem a IA.
-        proposta = "Falha ao gerar proposta automaticamente; gerar manualmente."
+        analise = {
+            "valor_sugerido": 0,
+            "prazo_dias": 0,
+            "aderencia": "NÃO AVALIADA",
+            "proposta": "Falha ao gerar proposta automaticamente; gerar manualmente.",
+        }
         erro_proposta = str(erro)[:500]
         print(f"[AVISO] Proposta não gerada para {dados['titulo']}; revisar manualmente: {erro}")
 
+    prazo_dias = analise["prazo_dias"]
     dados.update(
         {
-            "propostaGerada": proposta,
+            "valorSugerido": analise["valor_sugerido"],
+            "valor": analise["valor_sugerido"],
+            "prazo": f"{prazo_dias} dias" if prazo_dias else "A combinar",
+            "prazoDias": prazo_dias,
+            "aderencia": analise["aderencia"],
+            "propostaGerada": analise["proposta"],
             "propostaPendente": erro_proposta is not None,
             "erroProposta": erro_proposta or "",
             "hashConteudo": fingerprint,
@@ -320,7 +371,7 @@ def salvar_oportunidade(db, dados, fingerprint):
     with open(ARQUIVO_SAIDA, "a", encoding="utf-8") as saida:
         saida.write("=" * 70 + "\n")
         saida.write(f"PROJETO: {dados['titulo']} ({dados['propostas']} propostas)\n")
-        saida.write(f"LINK: {dados['url']}\n\n{proposta}\n\n")
+        saida.write(f"LINK: {dados['url']}\n\n{analise['proposta']}\n\n")
     return True
 
 
@@ -408,13 +459,16 @@ def varrer_projetos(db):
     return liberados
 
 
-if __name__ == "__main__":
+def main():
     print("=" * 70)
     print("RADAR 99FREELAS — FIRESTORE + GROQ")
     print("Janela: 24h a 72h, inclusive | Configuração: config_bot/radar")
     print("=" * 70)
     try:
         db = inicializar_firestore()
+        if "--once" in sys.argv[1:]:
+            varrer_projetos(db)
+            return
         while True:
             try:
                 varrer_projetos(db)
@@ -423,3 +477,7 @@ if __name__ == "__main__":
             time.sleep(INTERVALO_MINUTOS * 60)
     except KeyboardInterrupt:
         print("Radar encerrado pelo usuário.")
+
+
+if __name__ == "__main__":
+    main()
