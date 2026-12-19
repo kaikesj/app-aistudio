@@ -59,17 +59,38 @@ export const FiltersProfileView: React.FC<FiltersProfileViewProps> = ({
       ? Math.round(((monthlyFixedCosts + desiredNetIncome) * loadMultiplier) / totalHoursMonth)
       : 0;
 
+  const mergeUniqueTags = (current: string[], rawInput: string): string[] => {
+    const existingLower = new Set(current.map((item) => item.trim().toLowerCase()));
+    const next = [...current];
+
+    rawInput
+      .split(/[,;]+/)
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .forEach((item) => {
+        const lower = item.toLowerCase();
+        if (!existingLower.has(lower)) {
+          existingLower.add(lower);
+          next.push(item);
+        }
+      });
+
+    return next;
+  };
+
   const handleAddKeyword = () => {
-    const trimmed = newKeyword.trim();
-    if (!trimmed || palavrasChave.includes(trimmed)) return;
-    setPalavrasChave([...palavrasChave, trimmed]);
+    const next = mergeUniqueTags(palavrasChave, newKeyword);
+    if (next.length !== palavrasChave.length) {
+      setPalavrasChave(next);
+    }
     setNewKeyword('');
   };
 
   const handleAddExcluded = () => {
-    const trimmed = newExcluded.trim();
-    if (!trimmed || palavrasExcluidas.includes(trimmed)) return;
-    setPalavrasExcluidas([...palavrasExcluidas, trimmed]);
+    const next = mergeUniqueTags(palavrasExcluidas, newExcluded);
+    if (next.length !== palavrasExcluidas.length) {
+      setPalavrasExcluidas(next);
+    }
     setNewExcluded('');
   };
 
