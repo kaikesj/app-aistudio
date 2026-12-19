@@ -22,28 +22,53 @@ load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 PROJETO_FIREBASE = "app-aistudio-2026"
 MODELO_GROQ = "openai/gpt-oss-120b"
-MIN_HORAS_IDADE = 24.0
+MIN_HORAS_IDADE = 0.0
 MAX_HORAS_IDADE = 72.0
-MAX_PROPOSTAS_PADRAO = 20
-PAGINAS_PARA_VARRER = 3
+MAX_PROPOSTAS_PADRAO = 35
+MAX_PROPOSTAS_FALLBACK = 50
+PAGINAS_PARA_VARRER = 6
 INTERVALO_MINUTOS = 20
 PAUSA_ENTRE_PAGINAS = 2
 PAUSA_ENTRE_IAS = 1
 FUSO_BRASIL = ZoneInfo("America/Sao_Paulo")
 
 PALAVRAS_CHAVE_PADRAO = [
-    "painel administrativo",
+    "python",
+    "react",
+    "typescript",
+    "node.js",
+    "nodejs",
+    "automacao",
+    "bot",
+    "whatsapp",
+    "api",
+    "webhook",
+    "scraping",
+    "web scraping",
     "dashboard",
-    "bot whatsapp",
-    "automação whatsapp",
+    "painel",
+    "painel administrativo",
     "sistema web",
+    "saas",
     "firebase",
+    "ia",
+    "inteligencia artificial",
+    "video",
     "planilha",
-    "automação python",
+    "excel",
+    "pdf",
+    "relatorio",
 ]
 PALAVRAS_BLOQUEAR = [
+    "wordpress",
+    "shopify",
+    "woocommerce",
+    "elementor",
+    "wix",
+    "estagio",
     "presencial",
-    "prospecção comercial",
+    "tcc",
+    "prospeccao comercial",
     "vendedor externo",
     "porta a porta",
     "telemarketing",
@@ -118,7 +143,6 @@ def estimar_horas_publicacao(texto_card, agora=None):
         return quantidade * fator[unidade]
 
     if "ontem" in texto:
-        # "Ontem" sempre pertence à janela; 24h é apenas uma idade aproximada para exibição.
         return 24.0
     if "hoje" in texto or "agora" in texto or "menos de um minuto" in texto:
         return 0.0
@@ -229,13 +253,12 @@ def chamar_groq(prompt):
             "model": modelo,
             "messages": [{"role": "user", "content": prompt}],
             "temperature": 0.4,
-            "max_tokens": 900,
+            "max_tokens": 2500,
             "response_format": {"type": "json_object"},
         },
         timeout=(10, 45),
     )
     if not resposta.ok:
-        # O corpo da resposta não contém a chave; nunca logar o header Authorization.
         print(
             f"[ERRO GROQ] HTTP {resposta.status_code} | modelo: {modelo} | "
             f"{resposta.text.strip()[:1000]}"
@@ -249,15 +272,15 @@ def chamar_groq(prompt):
 
 def analisar_com_ia(titulo, descricao, propostas, horas_idade):
     prompt = f"""
-Você ajuda um desenvolvedor brasileiro que está montando portfólio no 99Freelas.
-Avalie a aderência do projeto a desenvolvimento web, Python, automação e Firebase.
+Você ajuda um desenvolvedor brasileiro Full Stack especializado em Python, React, TypeScript, automação com IA, bots/APIs, Firebase e geração de vídeos/relatórios PDF no 99Freelas.
+Avalie a aderência do projeto a essas áreas.
 Precifique de forma competitiva para conquistar clientes sem parecer amador ou caro:
 - Tarefas, scripts e bots pontuais: entre R$ 350 e R$ 750.
 - Sistemas web, dashboards ou integrações múltiplas: entre R$ 800 e R$ 1.800.
 - Com mais de 10 propostas concorrentes, use o terço inferior da faixa escolhida.
 - Nunca sugira menos de R$ 250 nem mais de R$ 2.500 para escopos padrão.
 Escolha um prazo realista entre 3 e 15 dias. Não invente experiência nem resultados.
-Mencione que uma demonstração pode ser enviada no chat. Não calcule comissões.
+Mencione que uma demonstração pode ser enviada no chat. Não calcule comissões (o sistema adiciona a taxa automaticamente).
 
 Projeto publicado há aproximadamente {horas_idade:.1f} horas, com {propostas} propostas.
 TÍTULO: {titulo}
@@ -270,7 +293,7 @@ Retorne apenas um JSON válido, sem markdown, com exatamente estas quatro chaves
   "aderencia": "ALTA, MÉDIA ou BAIXA, seguida de um motivo breve",
   "proposta": "texto limpo, objetivo, persuasivo e humano, pronto para o cliente"
 }}
-A proposta deve mencionar naturalmente o valor e o prazo escolhidos, sem rótulos como PROPOSTA:.
+A proposta deve mencionar naturalmente o valor líquido alvo e o prazo escolhidos, sem rótulos como PROPOSTA:.
 """
     analise = json.loads(chamar_groq(prompt))
     campos = {"valor_sugerido", "prazo_dias", "aderencia", "proposta"}
@@ -338,7 +361,6 @@ def salvar_oportunidade(db, dados, fingerprint):
         )
         erro_proposta = None
     except Exception as erro:
-        # A vaga vale mais que a proposta: salvar mesmo sem a IA.
         analise = {
             "valor_sugerido": 0,
             "prazo_dias": 0,
@@ -349,10 +371,14 @@ def salvar_oportunidade(db, dados, fingerprint):
         print(f"[AVISO] Proposta não gerada para {dados['titulo']}; revisar manualmente: {erro}")
 
     prazo_dias = analise["prazo_dias"]
+    valor_liquido_alvo = analise["valor_sugerido"]
+    oferta_final_com_taxa = round(valor_liquido_alvo / 0.80, 2)
     dados.update(
         {
-            "valorSugerido": analise["valor_sugerido"],
-            "valor": analise["valor_sugerido"],
+            "valorSugerido": oferta_final_com_taxa,
+            "valor": oferta_final_com_taxa,
+            "valorLiquidoAlvo": valor_liquido_alvo,
+            "ofertaFinalComTaxa": oferta_final_com_taxa,
             "prazo": f"{prazo_dias} dias" if prazo_dias else "A combinar",
             "prazoDias": prazo_dias,
             "aderencia": analise["aderencia"],
@@ -375,6 +401,24 @@ def salvar_oportunidade(db, dados, fingerprint):
     return True
 
 
+def _processar_candidatos(db, candidatos, max_propostas):
+    liberados = 0
+    for dados, fingerprint in candidatos:
+        if dados["propostas"] > max_propostas:
+            continue
+        try:
+            if salvar_oportunidade(db, dados, fingerprint):
+                liberados += 1
+                print(
+                    f"[SALVO] {dados['titulo']} | {dados['propostas']} propostas | "
+                    f"{dados['idadeHoras']:.1f}h"
+                )
+                time.sleep(PAUSA_ENTRE_IAS)
+        except Exception as erro:
+            print(f"[ERRO AO PROCESSAR] {dados['titulo']}: {erro}")
+    return liberados
+
+
 def varrer_projetos(db):
     config_doc = db.collection("config_bot").document("radar").get()
     config = ler_configuracao(config_doc.to_dict() if config_doc.exists else {})
@@ -386,7 +430,9 @@ def varrer_projetos(db):
         return 0
 
     bloqueadas = {normalizar_texto(p) for p in PALAVRAS_BLOQUEAR}
-    liberados = 0
+    candidatos = []
+    urls_vistas = set()
+
     with requests.Session() as sessao:
         for pagina in range(1, PAGINAS_PARA_VARRER + 1):
             if pagina > 1:
@@ -410,10 +456,16 @@ def varrer_projetos(db):
                 link_tag = item.select_one("h1.title a[href]")
                 if not link_tag:
                     continue
-                titulo = link_tag.get_text(" ", strip=True)
                 link = url_canonica(link_tag["href"])
+                if link in urls_vistas:
+                    continue
+                urls_vistas.add(link)
+
+                titulo = link_tag.get_text(" ", strip=True)
                 texto = item.get_text(" ", strip=True)
-                texto_normalizado = normalizar_texto(texto)
+                desc_tag = item.select_one("div.description")
+                descricao = desc_tag.get_text(" ", strip=True) if desc_tag else texto
+                texto_normalizado = normalizar_texto(f"{titulo} {descricao}")
                 if any(p in texto_normalizado for p in bloqueadas):
                     continue
                 encontradas = {p for p in config["palavras"] if p in texto_normalizado}
@@ -425,11 +477,7 @@ def varrer_projetos(db):
                 if not dentro_da_janela(horas):
                     continue
                 propostas = extrair_propostas(texto)
-                if propostas > config["max_propostas"]:
-                    continue
 
-                desc_tag = item.select_one("div.description")
-                descricao = desc_tag.get_text(" ", strip=True) if desc_tag else texto
                 publicado_em = agora - timedelta(hours=horas)
                 documento_id = id_documento(link)
                 dados = {
@@ -446,13 +494,17 @@ def varrer_projetos(db):
                     "fonte": "99freelas",
                 }
                 fingerprint = hash_conteudo(titulo, link, descricao, encontradas)
-                try:
-                    if salvar_oportunidade(db, dados, fingerprint):
-                        liberados += 1
-                        print(f"[SALVO] {titulo} | {propostas} propostas | {horas:.1f}h")
-                        time.sleep(PAUSA_ENTRE_IAS)
-                except Exception as erro:
-                    print(f"[ERRO AO PROCESSAR] {titulo}: {erro}")
+                candidatos.append((dados, fingerprint))
+
+    limite_principal = config["max_propostas"]
+    liberados = _processar_candidatos(db, candidatos, limite_principal)
+
+    if liberados == 0 and candidatos and limite_principal < MAX_PROPOSTAS_FALLBACK:
+        print(
+            f"[{datetime.now():%H:%M}] Sem vagas com até {limite_principal} propostas; "
+            f"aplicando fallback para até {MAX_PROPOSTAS_FALLBACK}."
+        )
+        liberados = _processar_candidatos(db, candidatos, MAX_PROPOSTAS_FALLBACK)
 
     if liberados == 0:
         print(f"[{datetime.now():%H:%M}] Nenhuma oportunidade nova ou atualizada nesta rodada.")
@@ -462,7 +514,10 @@ def varrer_projetos(db):
 def main():
     print("=" * 70)
     print("RADAR 99FREELAS — FIRESTORE + GROQ")
-    print("Janela: 24h a 72h, inclusive | Configuração: config_bot/radar")
+    print(
+        f"Janela: {MIN_HORAS_IDADE:.0f}h a {MAX_HORAS_IDADE:.0f}h, inclusive | "
+        f"Páginas: {PAGINAS_PARA_VARRER} | Configuração: config_bot/radar"
+    )
     print("=" * 70)
     try:
         db = inicializar_firestore()

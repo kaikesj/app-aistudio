@@ -117,7 +117,8 @@ class CalculosTest(unittest.TestCase):
         self.assertEqual(config["max_propostas"], 12)
         self.assertTrue(config["ativo"])
         self.assertFalse(radar.ler_configuracao({"pausado": True})["ativo"])
-        self.assertEqual(radar.ler_configuracao({"maxPropostas": "x"})["max_propostas"], 20)
+        self.assertEqual(radar.ler_configuracao({"maxPropostas": "x"})["max_propostas"], 35)
+        self.assertEqual(radar.ler_configuracao({})["max_propostas"], 35)
 
     def test_url_e_id_sao_deterministicos(self):
         primeiro = radar.url_canonica("/project/meu-sistema-804595?fs=t")
@@ -237,8 +238,10 @@ class DeduplicacaoTest(unittest.TestCase):
         self.assertEqual(len(self.db.referencias), 1)
         salvo = self.db.referencias["projeto_123"].dados
         self.assertFalse(salvo["propostaPendente"])
-        self.assertEqual(salvo["valorSugerido"], 550)
-        self.assertEqual(salvo["valor"], 550)
+        self.assertEqual(salvo["valorLiquidoAlvo"], 550)
+        self.assertEqual(salvo["ofertaFinalComTaxa"], 687.5)
+        self.assertEqual(salvo["valorSugerido"], 687.5)
+        self.assertEqual(salvo["valor"], 687.5)
         self.assertEqual(salvo["prazo"], "5 dias")
         self.assertEqual(salvo["prazoDias"], 5)
         self.assertEqual(salvo["aderencia"], "ALTA — projeto de automação Python")
@@ -268,6 +271,8 @@ class DeduplicacaoTest(unittest.TestCase):
             salvo["propostaGerada"],
             "Falha ao gerar proposta automaticamente; gerar manualmente.",
         )
+        self.assertEqual(salvo["valorLiquidoAlvo"], 0)
+        self.assertEqual(salvo["ofertaFinalComTaxa"], 0)
         self.assertEqual(salvo["valorSugerido"], 0)
         self.assertEqual(salvo["valor"], 0)
         self.assertEqual(salvo["prazo"], "A combinar")
